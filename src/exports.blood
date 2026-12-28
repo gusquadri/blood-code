@@ -2,7 +2,11 @@
 namespace blood_code
 
 @export("blood_code_open")
-pub fn blood_code_open() -> u64 { std.hot.box_new<Vec<App>>([App.new()]) }
+pub fn blood_code_open() -> u64 {
+    let a = App.new()
+    a.dom.compact = true
+    std.hot.box_new<Vec<App>>([move a])
+}
 
 /// A socket is ready; `nonce` is unique to this page.
 @export("blood_code_start")

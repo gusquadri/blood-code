@@ -2003,6 +2003,9 @@ blood_code.App.cron_seats
 blood_code.App.crumb_named
 blood_code.App.cut_again
 blood_code.App.cut_at
+blood_code.App.cut_end_to
+blood_code.App.cut_focus
+blood_code.App.cut_fwd
 blood_code.App.cut_joined
 blood_code.App.cut_open
 blood_code.App.cut_tall
@@ -2310,6 +2313,7 @@ blood_code.App.kept_hear
 blood_code.App.kept_key
 blood_code.App.kept_new
 blood_code.App.kept_show
+blood_code.App.kept_trim
 blood_code.App.kept_want
 blood_code.App.key_said
 blood_code.App.keys_event
@@ -2341,6 +2345,7 @@ blood_code.App.kit_paint
 blood_code.App.knows_may
 blood_code.App.lane_end
 blood_code.App.lane_over
+blood_code.App.last_item
 blood_code.App.last_reply
 blood_code.App.last_run
 blood_code.App.launch_failed
@@ -2767,7 +2772,9 @@ blood_code.App.sender_tasks
 blood_code.App.sent_any
 blood_code.App.sent_drop
 blood_code.App.sent_files
+blood_code.App.sent_finish
 blood_code.App.sent_heard
+blood_code.App.sent_item
 blood_code.App.sent_new
 blood_code.App.sent_paint
 blood_code.App.sent_pleas
@@ -2776,6 +2783,7 @@ blood_code.App.sent_starts
 blood_code.App.sent_steers
 blood_code.App.sent_tidy
 blood_code.App.sent_told
+blood_code.App.sent_waits
 blood_code.App.set_data
 blood_code.App.set_do
 blood_code.App.set_page
@@ -3023,7 +3031,6 @@ blood_code.App.tries_folds
 blood_code.App.tries_heard
 blood_code.App.tries_node
 blood_code.App.tries_put
-blood_code.App.tries_reply
 blood_code.App.tries_shot
 blood_code.App.turn_agents
 blood_code.App.turn_at
@@ -3494,7 +3501,7 @@ blood_code.Members.field
 blood_code.Members.get
 blood_code.Members.inner
 blood_code.Members.of
-blood_code.Members.short_first
+blood_code.Members.short_without
 blood_code.Menus.new
 blood_code.Mic.new
 blood_code.MicSetup.new
@@ -3727,6 +3734,7 @@ blood_code.cmd_sets
 blood_code.cmd_shown
 blood_code.code_block
 blood_code.code_file
+blood_code.collect_settled
 blood_code.collection_read
 blood_code.colors_kept
 blood_code.commas

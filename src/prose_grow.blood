@@ -168,7 +168,7 @@ priv fn code_patch(mut p: Pen, mut kids: Vec<Node>, keep: u64, move fresh: Vec<N
     if kids[i].tag != "code" { return code_patch(mut p, mut kids[i].kids, keep, move fresh) }
     if keep > kids[i].kids.len() { return false }
     let id = kids[i].id
-    patch_kids(mut p, id, mut kids[i].kids, keep, move fresh)
+    patch_kids(mut p, id, mut kids[i].kids, keep, 0u32, move fresh)
     true
 }
 
@@ -406,7 +406,7 @@ priv fn patch_way(mut p: Pen, mut kids: Vec<Node>, way: Vec<u64>, step: u64, kee
     let i = way[step]
     if step + 1 < way.len() { patch_way(mut p, mut kids[i].kids, way, step + 1, keep, move fresh); return }
     let id = kids[i].id
-    patch_kids(mut p, id, mut kids[i].kids, keep, move fresh)
+    patch_kids(mut p, id, mut kids[i].kids, keep, 0u32, move fresh)
 }
 
 /// Where the last item (or row) of the text starts, and what has to stand before it to read it by itself. `loose` is nothing when the list

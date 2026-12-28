@@ -214,7 +214,7 @@ pub fn App.map_step(mut s: App, back: bool) -> bool {
 }
 
 pub fn App.map_go(mut s: App, at: i64) {
-    if s.stop_item(at) is .Some(i) { let to = s.items[i].id.clone(); if i < s.first_item() { s.cut_none() }; s.dom.tell('J', "talk-goto", to) }
+    if s.stop_item(at) is .Some(i) { let to = s.items[i].id.clone(); if i < s.first_item() || i >= s.last_item() { s.cut_focus(i) }; s.dom.tell('J', "talk-goto", to) }
 }
 
 priv fn App.v_map_step(s: App, back: bool, live: bool) -> str {
@@ -316,11 +316,11 @@ pub fn App.map_seen(mut s: App, value: str) {
         n[0] += before; n[1] += before
         if n.len() > 5 { n[5] += before }
     }
-    s.talk.seen_from = n[0]; s.talk.seen_to = n[1]; s.talk.far = n[2] == 1; s.talk.wide = n[3]
+    s.talk.seen_from = n[0]; s.talk.seen_to = n[1]; s.talk.far = n[2] == 1 || !s.talk.cut_end.is_empty(); s.talk.wide = n[3]
     if n.len() < 7 { return }
     s.talk.small.map.high = n[4]
     s.talk.small.map.now = n[5]
-    s.talk.small.map.end = n[6] == 1
+    s.talk.small.map.end = n[6] == 1 && s.talk.cut_end.is_empty()
     // A button that is off loses the focus without saying so.
     if (s.talk.small.map.on == "previous" && s.map_beside(true) < 0) || (s.talk.small.map.on == "next" && s.map_beside(false) < 0) { s.talk.small.map.on = "" }
 }

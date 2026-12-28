@@ -26,8 +26,8 @@ pub struct Talk {
     /// States the chat can go back to, and what is typed once it did.
     marks: Vec<Mark>, words: str, parcel: str
     /// Turns drawn before the reader asks for older ones, and what the scroll position shows.
-    /// The item the drawn part starts with when not all of these turns are drawn, and whether that is to be decided anew.
-    cut: str, cut_new: bool
+    /// The item the drawn part starts with when not all of these turns are drawn, its exclusive end when trimmed below, and whether that is to be decided anew.
+    cut: str, cut_end: str, cut_new: bool
     turns: u64, seen_from: i64, seen_to: i64, over: i64, far: bool, wide: i64
     kin: Kin
     /// Turns that only took in what a subagent sent back, each with the turn that sent it off.
@@ -39,7 +39,7 @@ pub struct Talk {
 pub struct Waiting { run: str, at: i64, place: i64 }
 
 pub fn Talk.new() -> Talk {
-    Talk { cut: "", cut_new: true, facts: Map.new(), queue: [], letters: Map.new(), all_queued: false, editing: "", held: false, steers: false, ask: Asking.new(), outs: Map.new(), urls: Map.new(), away: [], thread: "", thread_key: "", base: "", marks: [], words: "", parcel: "", turns: 60, seen_from: 0, seen_to: 0, over: -1, far: false, wide: 0, kin: Kin.new(), wakes: [], echoes: [], printed: [], streams: false, news: ThreadNews.new(), allow: Allow.new(), setup: Setup.new(), squeezes: Map.new(), mcp: McpIn.new(), plan: PlanIn.new(), cite: CiteIn.new(), tries: Tries.new(), draw: DrawIn.new(), asks: Asks.new(), card: CardIn.new(), names: ChipIn.new(), sync: SyncIn.new(), page: PageIn.new(), small: SmallIn.new() }
+    Talk { cut: "", cut_end: "", cut_new: true, facts: Map.new(), queue: [], letters: Map.new(), all_queued: false, editing: "", held: false, steers: false, ask: Asking.new(), outs: Map.new(), urls: Map.new(), away: [], thread: "", thread_key: "", base: "", marks: [], words: "", parcel: "", turns: 60, seen_from: 0, seen_to: 0, over: -1, far: false, wide: 0, kin: Kin.new(), wakes: [], echoes: [], printed: [], streams: false, news: ThreadNews.new(), allow: Allow.new(), setup: Setup.new(), squeezes: Map.new(), mcp: McpIn.new(), plan: PlanIn.new(), cite: CiteIn.new(), tries: Tries.new(), draw: DrawIn.new(), asks: Asks.new(), card: CardIn.new(), names: ChipIn.new(), sync: SyncIn.new(), page: PageIn.new(), small: SmallIn.new() }
 }
 
 /// One field of an item as text, empty when it is missing or something else.
@@ -82,12 +82,14 @@ pub fn Members.get(x: Members, key: str) -> Option<std.json.Cursor> {
     .None
 }
 
-/// The same object with its short members first, so that a lookup does not pass the long ones on its way.
-/// Of two members with one name, which the server never writes, the shorter would come first.
-pub fn Members.short_first(x: Members) -> std.bytes.Bytes {
-    let order: Vec<u64> = [i for i in 0..x.at.len()]
+/// The same object with its short members first, omitting an optional giant member (e.g. `turnItems`) whose elements are streamed directly from `x.get(...)`.
+pub fn Members.short_without(x: Members, skip: str) -> std.bytes.Bytes {
+    let order: Vec<u64> = []
+    for i in 0..x.at.len() { if skip.is_empty() || x.at[i].name != skip { order.push(i) } }
     order.sort_by { a, b => (x.at[a].to - x.at[a].from).cmp(x.at[b].to - x.at[b].from) }
-    let out = std.bytes.Bytes.with_capacity(x.text.len + 2)
+    let need: u64 = 2
+    for i in order { need += x.at[i].name.len() + (x.at[i].to - x.at[i].from) + 4 }
+    let out = std.bytes.Bytes.with_capacity(need)
     for i in order {
         let m: view Member = x.at[i]
         out.push_byte(if out.len() == 0 { '{' } else { ',' })
@@ -164,7 +166,7 @@ pub fn App.talk_heard(mut s: App, v: std.json.Cursor) fails { std.json.Bad } {
 /// Everything the server says about a thread that is opened. `whole` is its projection, most of which is the items.
 priv fn App.talk_shot(mut s: App, whole: std.json.Cursor) fails { std.json.Bad } {
     let x = Members.of(whole)?
-    let short = x.short_first()
+    let short = x.short_without("turnItems")
     let p = std.json.Cursor.new(short.view_of())
     let here_key = s.open_box_key()
     if s.talk.thread != s.open || s.talk.thread_key != here_key { s.talk_leave() }
@@ -197,8 +199,15 @@ priv fn App.talk_shot(mut s: App, whole: std.json.Cursor) fails { std.json.Bad }
     let .Some(runs) = x.get("runs") else { let _ = p.field("runs")?; return }
     while runs.next_elem()? is .Some(r) { s.hear_run(r)? }
     if x.get("messages") is .Some(sent) { let sent = sent; if sent.kind()? is .Array { while sent.next_elem()? is .Some(m) { if s.talk_waits(m.str_or("runId", "")?) { s.hear_letter(m)? } } } }
-    let .Some(list) = x.get("turnItems") else { let _ = p.field("turnItems")?; return }
-    while list.next_elem()? is .Some(t) { s.hear_item(t)? }
+    let .Some(list) = x.get("turnItems") else { let _ = whole.field("turnItems")?; return }
+    let waits = s.sent_waits()
+    let sent_ids: Vec<str> = []
+    while list.next_elem()? is .Some(t) {
+        let _ = s.start_said_by(t)?
+        if waits { s.sent_item(t, mut sent_ids)? }
+        s.hear_item(t)?
+    }
+    if waits { s.sent_finish(p, mut sent_ids)? }
 }
 
 /// Clears in-memory queue/thread projection state immediately on scoped thread navigation so stale peer/other-thread
@@ -230,6 +239,7 @@ priv fn App.talk_leave(mut s: App) {
     s.talk.held = false
     s.talk.turns = 60
     s.talk.cut = ""
+    s.talk.cut_end = ""
     s.talk.cut_new = true
     s.talk.far = false
     s.talk.over = -1
@@ -301,17 +311,24 @@ pub fn App.inherited(mut s: App, p: std.json.Cursor) -> Vec<Item> fails { std.js
 }
 
 pub fn App.hear_item(mut s: App, c: std.json.Cursor) fails { std.json.Bad } {
-    let id = c.str_or("id", "")?
-    let kind = c.str_or("type", "")?
-    let raw = std.text.from_utf8_lossy(c.raw()?)
     let x = Members.of(c)?
-    s.media_heard(raw)
+    let id = x.field("id")
+    let kind = x.field("type")
+    if kind == "assistant_message" {
+        let m = x.field("messageId")
+        if !m.is_empty() { s.talk.cite.names.insert(id.clone(), m) }
+        s.talk.tries.replies.insert(id, (x.field("nodeId"), x.field("phase")))
+        if x.get("mediaSizes") is .Some(_) { s.media_heard(std.text.from_utf8_lossy(x.text)) }
+        if x.get("mcpSignIn") is .Some(_) { if mcp_card(std.text.from_utf8_lossy(x.text)) { s.mcp_wants() } }
+        return
+    }
+    let raw = std.text.from_utf8_lossy(x.text)
+    if x.get("mediaSizes") is .Some(_) { s.media_heard(raw) }
     // Each of these reads the item again, so only what has a say in it is asked.
     if kind == "approval_request" { s.allow_heard(raw) }
     if kind == "user_message" { s.squeeze_heard(raw) }
     if x.get("mcpSignIn") is .Some(_) { if mcp_card(raw) { s.mcp_wants() } }
-    if kind == "assistant_message" { let m = c.str_or("messageId", "")?; if !m.is_empty() { s.talk.cite.names.insert(id.clone(), m) }; s.tries_reply(id, raw) }
-    if kind == "user_message" { s.want_urls(raw); s.sender_heard(raw); let run = c.str_or("runId", "")?; for i in s.items { if i.run == run && i.kind == "user_message" { s.stale.push(i.id.clone()) } } }
+    if kind == "user_message" { s.want_urls(raw); s.sender_heard(raw); let run = x.field("runId"); for i in s.items { if i.run == run && i.kind == "user_message" { s.stale.push(i.id.clone()) } } }
     if s.fact_in(raw, x) is .Some(f) { s.logo_note(raw); s.talk.facts.insert(id, f) }
 }
 

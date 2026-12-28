@@ -4,7 +4,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pruneT3Css } from './prune-css.mjs'
 
+const root = join(import.meta.dirname, '..')
 const dir = process.argv[2]
 const page = join(dir, 'index.html')
 const assetsDir = join(dir, 'assets')
@@ -28,11 +30,14 @@ for (const f of readdirSync(dir)) {
   }
 }
 
-// 2. CSS -> assets/t3-<8>.css + combined assets/blood-<8>.css
-const t3Raw = readFileSync(join(dir, 't3.css'))
+// 2. Prune unused @layer utilities from t3.css -> assets/t3-<8>.css + combined assets/blood-<8>.css
+const t3Orig = readFileSync(join(dir, 't3.css'), 'utf8')
+const { css: t3Pruned, stats: cssStats } = pruneT3Css(t3Orig, root)
+const t3Raw = Buffer.from(t3Pruned, 'utf8')
 const t3CssName = `t3-${hash8(t3Raw)}.css`
 writeFileSync(join(assetsDir, t3CssName), t3Raw)
 rmSync(join(dir, 't3.css'))
+console.log(`pruned t3.css: ${(t3Orig.length / 1024).toFixed(0)} KB -> ${(t3Raw.length / 1024).toFixed(0)} KB (-${cssStats.dropped}/${cssStats.total} utility rules)`)
 
 const BLOOD_CSS = ['blood-icons.css', 'mark.css', 'composer-flow.css', 'blood-reveal.css', 'conversation.css', 'settings-page.css', 'status-pill.css']
 const bloodCssBuf = Buffer.concat(BLOOD_CSS.map(f => {

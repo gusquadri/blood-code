@@ -867,7 +867,7 @@ const SUITES = {
     const load = async (path = '/env-e2e-local/e2e-thread-main') => { await away(); await cdp.goto(baseUrl + path); return waitFor(path === '/agents' ? `!!${q('.f-nest')}` : `!!${q('[data-input=draft]')}?.pen`) }
     const row = g => `[data-group="active:${g}"]`, head = g => row(g) + ' [data-act=fold-group]'
     // The heading's own button shows when the heading is pointed at, then Edit group.
-    const edit = async g => { await move(row(g)); await click(row(g) + ' [data-act=menu-group]'); if (!await waitFor(`!!${q('[data-r=layer] [data-id=edit]')}`)) return false; await click('[data-r=layer] [data-id=edit]'); await away(); return waitFor(`!!${q('[data-act=menus-grp-kind]')}`) }
+    const edit = async g => { if (!await waitFor(`!!${q(row(g))}`)) return false; await move(row(g)); await click(row(g) + ' [data-act=menu-group]'); if (!await waitFor(`!!${q('[data-r=layer] [data-id=edit]')}`)) return false; await click('[data-r=layer] [data-id=edit]'); await away(); return waitFor(`!!${q('[data-act=menus-grp-kind]')}`) }
     const save = async () => { await click('[data-act=menus-grp-save]'); return waitFor(`!${q('[data-act=menus-grp-save]')}`) }
     const tab = id => click(`[data-act=menus-grp-kind][data-id=${id}]`)
     const wet = s => `(e => !!e && !e.classList.contains('blood-icon-dry') && [...e.querySelectorAll('.bi-blood,.bi-wet')].some(b => getComputedStyle(b).display !== 'none'))(${art(s)})`

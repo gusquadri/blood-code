@@ -387,6 +387,7 @@ pub fn App.rows(s: App) -> Vec<Row> {
     let headed = ""
     let i = s.first_item()
     let n_items = s.items.len()
+    let end_item = s.last_item()
     if !s.pages.near.step.is_empty() && !s.items.is_empty() { out.push(Row { id: "step:", kind: .Tool, at: 0 }) }
     let run_idx: Map<str, u64> = Map.new()
     for r in 0..s.runs.len() {
@@ -426,7 +427,7 @@ pub fn App.rows(s: App) -> Vec<Row> {
     for q in s.talk.queue { queued_runs.insert(q.run.clone(), true) }
     let folds = s.tries_folds()
     let tried: Vec<str> = []
-    while i < n_items {
+    while i < end_item {
         let it: view Item = s.items[i]
         let run = run_idx.lookup(it.run) ?? std.u64.MAX
         let waits = (run != std.u64.MAX && s.runs[run].status == "rolled_back") || queued_runs.contains(it.run)
@@ -460,9 +461,11 @@ pub fn App.rows(s: App) -> Vec<Row> {
         }
         i += 1
     }
-    s.talk_meta(mut out, n_items)
-    s.setup_rows(mut out)
-    s.talk_end(mut out)
+    if end_item >= n_items {
+        s.talk_meta(mut out, n_items)
+        s.setup_rows(mut out)
+        s.talk_end(mut out)
+    }
     out
 }
 

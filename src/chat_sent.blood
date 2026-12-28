@@ -86,27 +86,35 @@ priv fn App.sent_pleas(mut s: App) {
     }
 }
 
-/// The thread told whole. It settles what became of the messages that had no answer when the connection broke, by the name each of them went out with.
-/// What this browser kept of the thread from before says nothing about them.
-pub fn App.sent_shot(mut s: App, p: std.json.Cursor) fails { std.json.Bad } {
-    if s.talk.small.queue.out.is_empty() && s.comp.out.is_empty() { return }
-    let ids: Vec<str> = []
-    if p.opt_field("turnItems")? is .Some(all) { let all = all;
-        if all.kind()? is .Array {
-            while all.next_elem()? is .Some(x) {
-                if x.str_or("type", "")? != "user_message" { continue }
-                let id = ""
-                text(x, "messageId", mut id)?
-                if !id.is_empty() { ids.push(sent_called(id, x.str_or("text", "")?)) }
-            }
-        }
-    }
+pub fn App.sent_waits(s: App) -> bool { !s.talk.small.queue.out.is_empty() || !s.comp.out.is_empty() }
+
+pub fn App.sent_item(s: App, x: std.json.Cursor, mut ids: Vec<str>) fails { std.json.Bad } {
+    if x.str_or("type", "")? != "user_message" { return }
+    let id = ""
+    text(x, "messageId", mut id)?
+    if !id.is_empty() { ids.push(sent_called(id, x.str_or("text", "")?)) }
+}
+
+pub fn App.sent_finish(mut s: App, p: std.json.Cursor, mut ids: Vec<str>) fails { std.json.Bad } {
     // One that waits for its turn is no item of the thread yet.
     if p.opt_field("messages")? is .Some(all) { let all = all; if all.kind()? is .Array { while all.next_elem()? is .Some(x) { let id = x.str_or("id", "")?; if !id.is_empty() { ids.push(sent_called(id, x.str_or("text", "")?)) } } } }
     s.sent_told(ids)
     if s.lost || s.connect.replays || s.lk_on() { return }
     let here_key = s.open_box_key()
     for i in 0..s.comp.out.len() { if s.comp.out[i].cut > 0 && s.comp.out[i].thread == s.open && s.comp.out[i].box_key == here_key { s.comp.out[i].cut = -1 } }
+}
+
+/// The thread told whole. It settles what became of the messages that had no answer when the connection broke, by the name each of them went out with.
+/// What this browser kept of the thread from before says nothing about them.
+pub fn App.sent_shot(mut s: App, p: std.json.Cursor) fails { std.json.Bad } {
+    if !s.sent_waits() { return }
+    let ids: Vec<str> = []
+    if p.opt_field("turnItems")? is .Some(all) { let all = all;
+        if all.kind()? is .Array {
+            while all.next_elem()? is .Some(x) { s.sent_item(x, mut ids)? }
+        }
+    }
+    s.sent_finish(p, mut ids)?
 }
 
 pub fn App.sent_heard(mut s: App, what: str, e: std.json.Cursor) fails { std.json.Bad } {

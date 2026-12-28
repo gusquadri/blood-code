@@ -269,6 +269,7 @@ priv fn App.talk_head(s: App, plain: str) -> str {
     let at = (plain.find("</div>") ?? 0) + 6
     let over: str = if s.panel.alone && !s.v_from().is_empty() { "" } else { plain[0..at].clone() }
     let frames = if from.is_empty() { plain.clone() } else { "$over$from${plain[at..plain.len()]}" }
-    if s.v_alert().is_empty() { frames.clone() } else { frames.replace("<div class=\"h-[var(--workspace-titlebar-scroll-fade-height)]\"></div>", "<div class=\"h-3 sm:h-4\"></div>") }
+    let with_tail = if s.talk.cut_end.is_empty() { frames } else { frames.replace("<div aria-hidden=\"true\" style=\"height:var(--chat-tail,156px)\"></div>", "<div data-talk-below=\"1\" aria-hidden=\"true\" style=\"height:240px\"></div><div aria-hidden=\"true\" style=\"height:var(--chat-tail,156px)\"></div>") }
+    if s.v_alert().is_empty() { with_tail } else { with_tail.replace("<div class=\"h-[var(--workspace-titlebar-scroll-fade-height)]\"></div>", "<div class=\"h-3 sm:h-4\"></div>") }
 }
 

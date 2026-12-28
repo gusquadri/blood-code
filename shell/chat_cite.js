@@ -78,10 +78,11 @@ const countOcc = (text, needle) => {
   while ((at = text.indexOf(needle, at)) >= 0) { n++; at += needle.length }
   return n
 }
-extra['cite-new'] = v => {
-  const { raw, chip, box: html } = JSON.parse(v), from = html && picked, d = draft(); if (!d?.pen) return
+const citeNew = (v, savedFrom) => {
+  const { raw, chip, box: html } = JSON.parse(v), from = savedFrom ?? (html && picked), d = draft(); if (!d?.pen) return
   // The large window of a page keeps the focus until it is gone.
-  if (!html && find('[data-page-big]')) return void requestAnimationFrame(() => extra['cite-new'](v))
+  if (!html && find('[data-page-big]')) return void requestAnimationFrame(() => citeNew(v, from))
+  if (!d.pen.editor && d.pen.ready) return void d.pen.ready().then(() => { if (d.pen?.editor) citeNew(v, from) })
   getSelection().removeAllRanges(); done()
   d.focus({ preventScroll: true })
   const cur = d.pen.said(), { start, end } = d.pen.range(), replaced = cur.slice(start, end)
@@ -95,6 +96,7 @@ extra['cite-new'] = v => {
   const e = matches[occIdx] ?? matches.at(-1); if (!e || !html) return
   show(e, html, '', { from, fresh: { start, end: start + inserted.length, inserted, replaced, hadTrail, lead } })
 }
+extra['cite-new'] = v => citeNew(v)
 extra['cite-box'] = v => { const { raw, note, box: html, item, at } = JSON.parse(v); if (skip) { skip = false; return } const e = chipOf(raw); if (!e) return; show(e, html, note, {}); const source = item && answer(item), range = source && clip?.range(source, at); if (range) ink({ source, range }) }
 function show(chip, html, note, { from, fresh }) {
   close(); const el = node(html), text = el.querySelector('textarea'), mac = /Mac|iP/.test(navigator.platform), keys = mac ? '⌘↵' : 'Ctrl+↵'

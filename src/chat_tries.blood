@@ -13,7 +13,6 @@ pub fn App.tries_shot(mut s: App, p: std.json.Cursor) fails { std.json.Bad } {
     s.start_shot(p)?
     s.carry_shot(p)?
     s.back_shot(p)?
-    s.sent_shot(p)?
     if p.opt_field("attempts")? is .Some(all) { let all = all; if all.kind()? is .Array { while all.next_elem()? is .Some(x) { s.tries_put(x)? } } }
     if p.opt_field("nodes")? is .Some(all) { let all = all; if all.kind()? is .Array { while all.next_elem()? is .Some(x) { s.tries_node(x)? } } }
 }
@@ -26,8 +25,6 @@ pub fn App.tries_heard(mut s: App, what: str, e: std.json.Cursor) fails { std.js
     if what == "node.updated" { s.tries_node(e.field("payload")?)? }
     if what == "run-attempt.created" || what == "run-attempt.updated" { s.tries_put(e.field("payload")?)? }
 }
-
-pub fn App.tries_reply(mut s: App, id: str, raw: str) { s.talk.tries.replies.insert(id.clone(), (field(raw, "nodeId"), field(raw, "phase"))) }
 
 priv fn App.tries_node(mut s: App, x: std.json.Cursor) fails { std.json.Bad } {
     let (up, root) = ("", "")

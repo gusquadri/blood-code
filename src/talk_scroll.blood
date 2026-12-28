@@ -22,9 +22,17 @@ pub fn App.first_item(s: App) -> u64 {
     0
 }
 
-/// About how much is drawn when a thread opens, and how much one more part has. A line of text is close to one and a half.
+/// Exclusive upper item bound to draw when older turns are scrolled into view and newer turns are trimmed off the bottom.
+pub fn App.last_item(s: App) -> u64 {
+    if s.talk.cut_end.is_empty() { return s.items.len() }
+    for i in 0..s.items.len() { if s.items[i].id == s.talk.cut_end { return i } }
+    s.items.len()
+}
+
+/// About how much is drawn when a thread opens, how much one more part has, and the bounded bidirectional DOM window height.
 const CUT_OPEN: u64 = 80
 const CUT_STEP: u64 = 30
+const CUT_WINDOW: u64 = 140
 
 /// How tall an item is, roughly. What stands in a turn's fold takes no room, and what waits its turn has its own place below.
 priv fn App.cut_tall(s: App, i: u64, on: bool) -> u64 {
@@ -52,19 +60,38 @@ priv fn App.cut_at(s: App, end: u64, room: u64) -> u64 {
     first
 }
 
+priv fn App.cut_fwd(s: App, start: u64, room: u64) -> u64 {
+    let n = s.items.len()
+    let i = start
+    let sum: u64 = 0
+    let run = ""
+    let on = false
+    while i < n {
+        let it: view Item = s.items[i]
+        if sum >= room && i > start && it.kind == "user_message" { return i }
+        if it.run != run { run = it.run.clone(); let r = s.run_at(run); on = r != std.u64.MAX && s.runs[r].finished == 0 }
+        sum += s.cut_tall(i, on)
+        i += 1
+    }
+    n
+}
+
 priv fn App.cut_to(mut s: App, at: u64) { s.talk.cut = if at <= s.turn_item() { "" } else { s.items[at].id.clone() } }
+
+priv fn App.cut_end_to(mut s: App, at: u64) { s.talk.cut_end = if at >= s.items.len() { "" } else { s.items[at].id.clone() } }
 
 /// Decides what of a thread that opens is drawn at first. A turn that runs for hours is too much to draw whole.
 pub fn App.cut_open(mut s: App) {
     if !s.talk.cut_new || s.items.is_empty() { return }
     s.talk.cut_new = false
+    s.talk.cut_end = ""
     let at = s.cut_at(s.items.len(), CUT_OPEN)
     s.cut_to(at)
 }
 
 /// While the reader stays at the end of a turn that runs on and on, what went far out of view is left out again, once a minute.
 pub fn App.cut_again(mut s: App) {
-    if !s.talk.small.map.end || s.talk.far || s.items.is_empty() { return }
+    if !s.talk.small.map.end || s.talk.far || !s.talk.cut_end.is_empty() || s.items.is_empty() { return }
     let first = s.first_item()
     if s.cut_at(s.items.len(), CUT_OPEN * 4) <= first { return }
     s.talk.cut_new = true
@@ -75,12 +102,23 @@ pub fn App.cut_again(mut s: App) {
 /// An older part came in above the item `was`, which the page started with.
 pub fn App.cut_joined(mut s: App, was: str) {
     s.talk.cut = ""
+    s.talk.cut_end = ""
     s.talk.cut_new = false
     for i in 0..s.items.len() { if s.items[i].id == was { let at = s.cut_at(i, CUT_STEP * 2); s.cut_to(at); return } }
 }
 
 /// All of the turns that are here, for whoever goes to a certain place in them.
-pub fn App.cut_none(mut s: App) { if !s.talk.cut.is_empty() { s.talk.cut = ""; s.rows_dirty = true; s.dom.tell('J', "talk-stay", "") } }
+pub fn App.cut_none(mut s: App) { if !s.talk.cut.is_empty() || !s.talk.cut_end.is_empty() { s.talk.cut = ""; s.talk.cut_end = ""; s.rows_dirty = true; s.dom.tell('J', "talk-stay", "") } }
+
+/// Repositions the bounded window around `target` when jumping via the minimap.
+pub fn App.cut_focus(mut s: App, target: u64) {
+    let first = if target == 0 { 0u64 } else { s.cut_at(target, CUT_STEP) }
+    s.cut_to(first)
+    let end_at = s.cut_fwd(s.first_item(), CUT_WINDOW)
+    s.cut_end_to(end_at)
+    s.rows_dirty = true
+    s.dom.tell('J', "talk-stay", "")
+}
 
 pub struct Stop { item: u64, ask: str, reply: str }
 
@@ -138,8 +176,37 @@ pub fn App.scroll_event(mut s: App, name: str, id: str, value: str) -> bool {
     if s.turns_event(name, id, value) { return true }
     match name {
         "talk-seen" => { s.map_seen(value); true },
-        "talk-older" => { if !s.talk.cut.is_empty() { let at = s.cut_at(s.first_item(), if value == "1" { CUT_STEP } else { CUT_STEP * 2 }); s.cut_to(at); s.dom.tell('J', "talk-stay", "") } else if s.first_item() > 0 { s.talk.turns += if value == "1" { 1u64 } else { TURNS_STEP }; s.dom.tell('J', "talk-stay", "") } else { s.window_back() }; true },
-        "talk-end" => { s.talk.far = false; s.dom.tell('B', "", ""); true },
+        "talk-older" => {
+            if !s.talk.cut.is_empty() {
+                let at = s.cut_at(s.first_item(), if value == "1" { CUT_STEP } else { CUT_STEP * 2 })
+                s.cut_to(at)
+                let end_at = s.cut_fwd(s.first_item(), CUT_WINDOW)
+                if end_at < s.last_item() { s.cut_end_to(end_at) }
+                s.dom.tell('J', "talk-stay", "")
+            } else if s.first_item() > 0 {
+                s.talk.turns += if value == "1" { 1u64 } else { TURNS_STEP }
+                let end_at = s.cut_fwd(s.first_item(), CUT_WINDOW)
+                if end_at < s.last_item() { s.cut_end_to(end_at) }
+                s.dom.tell('J', "talk-stay", "")
+            } else {
+                s.window_back()
+            }
+            true
+        },
+        "talk-newer" => {
+            if !s.talk.cut_end.is_empty() {
+                let next_end = s.cut_fwd(s.last_item(), if value == "1" { CUT_STEP } else { CUT_STEP * 2 })
+                s.cut_end_to(next_end)
+                let new_first = s.cut_at(s.last_item(), CUT_WINDOW)
+                if new_first > s.first_item() { s.cut_to(new_first) }
+                s.dom.tell('J', "talk-stay", "")
+            }
+            true
+        },
+        "talk-end" => {
+            if !s.talk.cut_end.is_empty() { s.talk.cut_end = ""; s.talk.cut_new = true; s.cut_open(); s.rows_dirty = true }
+            s.talk.far = false; s.dom.tell('B', "", ""); true
+        },
         _ => false,
     }
 }

@@ -40,8 +40,9 @@ pub fn Print.of(t: str) -> Print {
 }
 
 /// `fixed` children were settled and are never compared again. `grown` holds something only while a long code block at the end is still being written,
-/// `rows` while it is a list or a table.
-priv struct Region { id: u32, print: Print, fixed: u64, kids: Vec<Node>, grown: Vec<Grown>, rows: Vec<Rows> }
+/// `rows` while it is a list or a table. When `Dom.compact` is true, settled children drop their deep `Node` trees, keeping only their top-level IDs,
+/// nested region entries, and leaf `<svg>` icon nodes for `Dom.redress`.
+priv struct Region { id: u32, print: Print, fixed: u64, kids: Vec<Node>, fixed_ids: Vec<u32>, fixed_regions: Vec<RegionAt>, fixed_svgs: Vec<Node>, grown: Vec<Grown>, rows: Vec<Rows> }
 
 /// The regions by name. The HTML of a region is not kept, so tests that want to read it get it written down from its nodes.
 pub struct Regions { all: Map<str, Region> }
@@ -80,7 +81,7 @@ priv fn Wear.row(w: Wear, name: str) -> str { let row = blood_icons.find(ICONS_B
 
 /// `places` are the regions whose name starts with `media:`. Two of them may ask for the same medium, so each
 /// name ends with the number of its element.
-pub struct Dom { pen: Pen, regions: Regions, places: Vec<str>, asked: bool }
+pub struct Dom { pen: Pen, regions: Regions, places: Vec<str>, asked: bool, compact: bool }
 
 priv fn place_name(name: str, id: u32) -> str { if name.starts_with("media:") { "$name#$id" } else { name.clone() } }
 
@@ -89,17 +90,17 @@ pub fn Wear.new(ours: bool) -> Wear { Wear { ours, soaked: false, kept: " ", pac
 pub fn Dom.new() -> Dom {
     let all: Map<str, Region> = Map.new()
     all.insert("root", Region.blank(1u32))
-    Dom { pen: Pen { out: std.bytes.Bytes.new(), next: 1u32, born: [], gone: [], sent: Set.new(), wear: Wear.new(true) }, regions: Regions { all }, places: [], asked: false }
+    Dom { pen: Pen { out: std.bytes.Bytes.new(), next: 1u32, born: [], gone: [], sent: Set.new(), wear: Wear.new(true) }, regions: Regions { all }, places: [], asked: false, compact: false }
 }
 
-priv fn Region.blank(id: u32) -> Region { Region { id, print: Print.of(""), fixed: 0, kids: [], grown: [], rows: [] } }
+priv fn Region.blank(id: u32) -> Region { Region { id, print: Print.of(""), fixed: 0, kids: [], fixed_ids: [], fixed_regions: [], fixed_svgs: [], grown: [], rows: [] } }
 
 @inline
 pub fn Dom.has(s: Dom, name: str) -> bool { s.regions.all.contains(name) }
 
 /// True while a region is on the page and nothing was painted in it yet.
 pub fn Dom.is_blank(s: Dom, name: str) -> bool {
-    if s.regions.all.get_view(name) is .Some(r) { r.print.len == 0 && r.kids.is_empty() } else { false }
+    if s.regions.all.get_view(name) is .Some(r) { r.print.len == 0 && r.kids.is_empty() && r.fixed_ids.is_empty() } else { false }
 }
 
 /// How many media there are and the newest of them: another answer after a paint means that one came or went.
@@ -112,10 +113,28 @@ pub fn Dom.paint(mut s: Dom, name: str, html: str) { let _ = s.show(name, html, 
 pub fn Dom.paints(mut s: Dom, name: str, html: str) -> bool { s.show(name, html, false) }
 
 /// Lets the next paint change what was settled in the region too.
-pub fn Dom.loosen(mut s: Dom, name: str) { if s.regions.all.remove(name) is .Some(r) { r.fixed = 0; r.print = Print.of(""); r.grown = []; r.rows = []; s.regions.all.insert(name.clone(), move r) } }
+pub fn Dom.loosen(mut s: Dom, name: str) {
+    let .Some(r) = s.regions.all.remove(name) else { return }
+    let had_fixed = !r.fixed_ids.is_empty()
+    for id in r.fixed_ids { s.pen.out.push_byte('r'); s.pen.out.push_u32_le(id) }
+    for g in r.fixed_regions { s.pen.gone.push(g.clone()) }
+    r.fixed = 0; r.fixed_ids = []; r.fixed_regions = []; r.fixed_svgs = []
+    r.print = Print.of(""); r.grown = []; r.rows = []
+    s.regions.all.insert(name.clone(), move r)
+    if had_fixed { s.sweep() }
+}
 
 /// Like `paint`, and what is shown now stays: later paints only add and change what follows.
 pub fn Dom.settle(mut s: Dom, name: str, html: str) { let _ = s.show(name, html, true) }
+
+priv fn collect_settled(n: Node, mut regs: Vec<RegionAt>, mut svgs: Vec<Node>) {
+    if n.key.starts_with("r:") { regs.push(RegionAt { name: place_name(after_prefix(n.key, "r:"), n.id), id: n.id }) }
+    if n.tag == "svg" {
+        if !n.icon_name().is_empty() { svgs.push(n.clone()) }
+        return
+    }
+    for k in n.kids { collect_settled(k, mut regs, mut svgs) }
+}
 
 priv fn Dom.show(mut s: Dom, name: str, html: str, keep: bool) -> bool {
     let print = Print.of("")
@@ -124,12 +143,24 @@ priv fn Dom.show(mut s: Dom, name: str, html: str, keep: bool) -> bool {
     } else { return false }
     let .Some(r) = s.regions.all.remove(name) else { return false }
     let fixed = r.fixed
+    let prev_fixed: u32 = if r.fixed_ids.is_empty() { 0u32 } else { r.fixed_ids[r.fixed_ids.len() - 1] }
     let fresh = parse_as(html, mut s.pen.wear)
-    patch_kids(mut s.pen, r.id, mut r.kids, fixed, move fresh)
+    patch_kids(mut s.pen, r.id, mut r.kids, fixed, prev_fixed, move fresh)
     r.print = print
     r.grown = []
     r.rows = []
-    if keep { r.fixed = r.kids.len() }
+    if keep {
+        if s.compact {
+            for k in r.kids {
+                r.fixed_ids.push(k.id)
+                collect_settled(k, mut r.fixed_regions, mut r.fixed_svgs)
+            }
+            r.kids = []
+            r.fixed = 0
+        } else {
+            r.fixed = r.kids.len()
+        }
+    }
     s.regions.all.insert(name.clone(), move r)
     s.landed()
     true
@@ -143,7 +174,10 @@ pub fn Dom.landed(mut s: Dom) {
     for p in born {
         if p.name.starts_with("media:") { s.places.push(p.name.clone()) }
         // The name is taken by this place now. What was drawn in the one before can not be reached any more.
-        if s.regions.all.replace(p.name.clone(), Region.blank(p.id)) is .Some(was) { for k in was.kids { forget(mut s.pen, k) } }
+        if s.regions.all.replace(p.name.clone(), Region.blank(p.id)) is .Some(was) {
+            for k in was.kids { forget(mut s.pen, k) }
+            for g in was.fixed_regions { s.pen.gone.push(g.clone()) }
+        }
     }
     s.sweep()
 }
@@ -156,7 +190,10 @@ priv fn Dom.sweep(mut s: Dom) {
         let here = if s.regions.all.get_view(p.name) is .Some(r) { r.id == p.id } else { false }
         if !here { continue }
         if p.name.starts_with("media:") { less = true }
-        if s.regions.all.remove(p.name) is .Some(was) { for k in was.kids { forget(mut s.pen, k) } }
+        if s.regions.all.remove(p.name) is .Some(was) {
+            for k in was.kids { forget(mut s.pen, k) }
+            for g in was.fixed_regions { s.pen.gone.push(g.clone()) }
+        }
     }
     if less { s.places.retain { p => s.regions.all.contains(p) } }
 }
@@ -237,7 +274,7 @@ priv fn patch(mut p: Pen, mut old: Node, move new: Node) {
         let id = old.id
         let drawn = old.text != new.text
         if drawn && new.text.is_empty() { old.text = ""; p.art(old) }
-        patch_kids(mut p, id, mut old.kids, 0, std.mem.replace(mut new.kids, []))
+        patch_kids(mut p, id, mut old.kids, 0, 0u32, std.mem.replace(mut new.kids, []))
         if drawn && !new.text.is_empty() { old.text = std.mem.replace(mut new.text, ""); p.art(old) }
     }
 }
@@ -266,7 +303,7 @@ priv fn keys_at(old: [Node]) -> Map<str, u64> {
     at
 }
 
-priv fn patch_kids(mut p: Pen, parent: u32, mut old: Vec<Node>, from: u64, move new: Vec<Node>) {
+priv fn patch_kids(mut p: Pen, parent: u32, mut old: Vec<Node>, from: u64, prev_fixed: u32, move new: Vec<Node>) {
     let none = std.u64.MAX
     let total = old.len() - from
     // Nearly always the elements are the same ones, and only something in them changed.
@@ -310,7 +347,7 @@ priv fn patch_kids(mut p: Pen, parent: u32, mut old: Vec<Node>, from: u64, move 
             if std.mem.replace(mut pool[j], .None) is .Some(n) { p.out.push_byte('r'); p.out.push_u32_le(n.id); forget(mut p, n) }
         }
     }
-    let prev: u32 = if from > 0 { old[from - 1].id } else { 0u32 }
+    let prev: u32 = if from > 0 { old[from - 1].id } else { prev_fixed }
     let reach: u64 = 0
     let fresh = std.mem.replace(mut new, [])
     fresh.reverse()
@@ -528,6 +565,7 @@ priv fn Dom.redress(mut s: Dom) {
     for name in s.regions.keys() {
         let .Some(r) = s.regions.all.remove(name) else { continue }
         for k in mut r.kids { rewear(mut s.pen, mut k) }
+        for k in mut r.fixed_svgs { rewear(mut s.pen, mut k) }
         s.regions.all.insert(name.clone(), move r)
     }
     s.order_pack()

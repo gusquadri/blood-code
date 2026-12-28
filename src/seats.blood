@@ -137,6 +137,7 @@ pub fn App.sit(mut s: App, host: str) {
     to.comp = std.mem.replace(mut s.comp, Comp.new())
     to.threads = std.mem.replace(mut s.threads, [])
     to.projects = std.mem.replace(mut s.projects, [])
+    to.dom.compact = s.dom.compact
     to.kit.wide = s.kit.wide
     to.pages.uses.sent = s.pages.uses.sent
     to.kit.tall = s.kit.tall

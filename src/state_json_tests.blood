@@ -187,11 +187,11 @@ test "members are found by name behind other values, and say what the text says"
         assert x.get("b") is .Some(_) && x.get("none") is .None
     }
     let long = "{\"items\":[\"${std.text.repeat("z", 90)}\"],\"a \\\"b\\\"\":\"x \\u2713\",\"none\":null,\"d\":7}"
-    let short = std.text.from_utf8_lossy(Members.of(std.json.Cursor.new(long))?.short_first().view_of())
+    let short = std.text.from_utf8_lossy(Members.of(std.json.Cursor.new(long))?.short_without("").view_of())
     for key in ["items", "a \"b\"", "none", "d", "gone"] { assert inner(short, key) == inner(long, key) }
     assert short.starts_with("{\"d\":7,") && short.ends_with("zz\"]}")
     let none = Members.of(std.json.Cursor.new("{}"))?
-    assert none.field("a") == "" && std.text.from_utf8_lossy(none.short_first().view_of()) == "{}"
+    assert none.field("a") == "" && std.text.from_utf8_lossy(none.short_without("").view_of()) == "{}"
 }
 
 // Whole threads

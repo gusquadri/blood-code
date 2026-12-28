@@ -370,8 +370,8 @@ pub fn App.event(mut s: App, name: str, id: str, value: str) {
     if name == "media-loaded" && s.kit.layer.is_empty() && !s.frame_key.is_empty() { let _ = s.kit_event(name, id, value); s.rows_again = true; s.media_paint(); return }
     // The page has room left: more of the thread is drawn when there is more.
     if name == "talk-older" && value == "fill" && s.talk.cut.is_empty() { return }
-    // One more turn above, while the reader scrolls up: the conversation and its map change and nothing else does.
-    if name == "talk-older" && value == "1" && s.first_item() > 0 && !s.frame_key.is_empty() {
+    // One more turn above or below, while the reader scrolls: the conversation and its map change and nothing else does.
+    if ((name == "talk-older" && value == "1" && s.first_item() > 0) || (name == "talk-newer" && !s.talk.cut_end.is_empty())) && !s.frame_key.is_empty() {
         let _ = s.kit_event(name, id, value)
         s.rows_dirty = true
         s.talk_paint()
@@ -1056,7 +1056,7 @@ priv fn App.rows_told(s: App) -> str {
     let end: Vec<Row> = []
     s.talk_end(mut end)
     let ids = joined([r.id.clone() for r in end], " ")
-    let sizes = "${s.items.len()} ${s.runs.len()} ${s.talk.turns} ${s.talk.cut} ${s.talk.queue.len()} ${s.window_facts()} ${s.unfolded.len()} ${s.setup_shown().len()}"
+    let sizes = "${s.items.len()} ${s.runs.len()} ${s.talk.turns} ${s.talk.cut} ${s.talk.cut_end} ${s.talk.queue.len()} ${s.window_facts()} ${s.unfolded.len()} ${s.setup_shown().len()}"
     "${s.open}|$sizes|$ids|${s.sync_phase()} ${s.talk.sync.shown}|${s.has_status()} ${s.sent_any()} ${s.v_alert().is_empty()}|${s.pages.near.step}|${s.pages.settings.live.tools}"
 }
 
@@ -1084,7 +1084,12 @@ priv fn App.paint_each(mut s: App, rows: Vec<Row>) {
     for id in s.stale { let _ = stale.insert(id.clone()) }
     for r in rows {
         let place = "row:${r.id}"
-        if s.dom.is_blank(place) || stale.contains(r.id) { let html = s.code_wrap(s.v_row(r)); s.dom.paint(place, if s.calm() { calm_row(html) } else { html }) }
+        if s.dom.is_blank(place) || stale.contains(r.id) {
+            let html = s.code_wrap(s.v_row(r))
+            let out = if s.calm() { calm_row(html) } else { html }
+            let compact_row = s.dom.compact && !(r.kind is .Reply) && !(r.kind is .Working)
+            if compact_row { s.dom.loosen(place); s.dom.settle(place, out) } else { s.dom.paint(place, out) }
+        }
         if r.kind is .Reply { let id = s.items[r.at].id.clone(); if s.dom.is_blank("text:$id") { s.items[r.at].drawn = 0; s.write(r.at) } else if stale.contains(id) || s.grown.contains(id) { s.write(r.at) } }
     }
     s.stale = []

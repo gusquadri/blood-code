@@ -2,8 +2,13 @@
 import { extra, hello, beyond, under, aside, scroller, cut, save } from './main.js'
 const app = window.bloodCode, find = s => document.querySelector(s), box = () => aside('[data-input=draft]')
 const rows = () => app.place('rows')
-let later, stay
-const keep = () => { const s = scroller(); if (s && stay !== undefined) s.scrollTop = s.scrollHeight - stay; stay = undefined }
+let later, stay, anchorEl, anchorTop
+const keep = () => {
+  const s = scroller()
+  if (s && anchorEl?.isConnected) s.scrollTop += anchorEl.getBoundingClientRect().top - anchorTop
+  else if (s && stay !== undefined) s.scrollTop = s.scrollHeight - stay
+  anchorEl = anchorTop = stay = undefined
+}
 Object.assign(extra, {
   'talk-draft': t => { const p = extra.pen?.(), d = box(); if (p) p.set(t); else if (d) d.textContent = t },
   'talk-later': id => { clearTimeout(later); later = setTimeout(() => app.event('talk-later', '', id), 200) },
@@ -13,9 +18,18 @@ Object.assign(extra, {
   'talk-link': id => navigator.clipboard.writeText(`${location.origin}${location.pathname}#${id}`),
   // A turn that was not drawn yet comes with the next frame, and the reader's place is kept in it first.
   'talk-goto': (id, n) => { const e = find(`[data-r="row:${CSS.escape(id)}"]`), s = scroller(); if (!e && !(n > 9)) requestAnimationFrame(() => requestAnimationFrame(() => extra['talk-goto'](id, (n || 0) + 1))); else if (e && s) s.scrollTo({ top: s.scrollTop + e.getBoundingClientRect().top - s.getBoundingClientRect().top - 60, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) },
-  // Older turns come in above, so what the reader looks at stays where it is.
-  // As soon as they are in, for a frame before that would show another place.
-  'talk-stay': () => { const s = scroller(); if (s) { stay = s.scrollHeight - s.scrollTop; queueMicrotask(keep) } },
+  // Older or newer turns come in while the far end trims, so anchor to the first visible row to keep the reader's place exact.
+  'talk-stay': () => {
+    const s = scroller(); if (!s) return
+    const top = s.getBoundingClientRect().top
+    anchorEl = null
+    for (const e of rows()?.querySelectorAll('[data-r^="row:"]') ?? []) {
+      const r = e.getBoundingClientRect()
+      if (r.bottom > top + 40) { anchorEl = e; anchorTop = r.top; break }
+    }
+    stay = s.scrollHeight - s.scrollTop
+    queueMicrotask(keep)
+  },
 })
 const boxed = () => app.event('talk-box', '', document.activeElement === box() ? '1' : '')
 document.addEventListener('focusin', boxed); document.addEventListener('focusout', () => setTimeout(boxed)); boxed()
@@ -31,7 +45,9 @@ document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === 
 let told = '', due = 0, moved = false
 // Older turns are drawn between two frames, well before the reader gets to the top.
 // One turn at a time fits in a frame. A reader who is almost there gets two.
-let olderDue = 0, filled = ''; const older = () => { olderDue = 0; app.event('talk-older', '', (scroller()?.scrollTop ?? 0) > 500 ? '1' : '') }
+let olderDue = 0, newerDue = 0, filled = ''
+const older = () => { olderDue = 0; app.event('talk-older', '', (scroller()?.scrollTop ?? 0) > 500 ? '1' : '') }
+const newer = () => { newerDue = 0; const s = scroller(); app.event('talk-newer', '', s && s.scrollHeight - s.scrollTop - s.clientHeight > 500 ? '1' : '') }
 let base = ''
 const look = () => {
   due = 0; if (base !== extra.base()) app.event('talk-base', '', base = extra.base()); const s = scroller(), list = rows(); if (!s || !list) return
@@ -42,6 +58,7 @@ const look = () => {
   if (gone <= 40) moved = false
   if (said !== told) app.event('talk-seen', '', told = said)
   if (high < 1200 && (moved || !tail)) olderDue ||= setTimeout(older)
+  else if (gone < 1200 && list.querySelector('[data-talk-below]')) newerDue ||= setTimeout(newer)
   // A tall window has room for more than was drawn at first.
   else if (s.scrollHeight <= s.clientHeight + 40) { const all = `${location.pathname} ${list.childElementCount}`; if (filled !== all) { filled = all; setTimeout(() => app.event('talk-older', '', 'fill')) } }
 }
@@ -67,7 +84,7 @@ const ours = all => { const own = [rows(), box(), app.place('map')].filter(Boole
 new MutationObserver(all => { if (!watchDue && beyond(all) && (base !== extra.base() || ours(all))) watchDue = requestAnimationFrame(syncWatch) }).observe(document.body, { childList: true, subtree: true })
 // An All agents scroll never changes the geometry of the hidden transcript.
 document.addEventListener('scroll', e => { if (!e.target.hasAttribute?.('data-fleet-scroll')) soon() }, true); addEventListener('resize', soon)
-for (const k of ['wheel', 'touchmove']) document.addEventListener(k, e => { if (rows()?.contains(e.target)) { moved = true; soon(); if (e.deltaY < 0 && scroller()?.scrollTop <= 1) app.event('talk-older') } }, { passive: true, capture: true })
+for (const k of ['wheel', 'touchmove']) document.addEventListener(k, e => { if (rows()?.contains(e.target)) { moved = true; soon(); const s = scroller(); if (e.deltaY < 0 && s?.scrollTop <= 1) app.event('talk-older'); else if (e.deltaY > 0 && rows()?.querySelector('[data-talk-below]') && s && s.scrollHeight - s.scrollTop - s.clientHeight <= 40) app.event('talk-newer') } }, { passive: true, capture: true })
 document.addEventListener('keydown', e => { if (/^(Page|Home|Arrow(Up|Down))/.test(e.key)) moved = true })
 // The map follows the pointer; a press goes to that turn.
 let over = -1

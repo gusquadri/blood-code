@@ -22,7 +22,7 @@ pub fn App.start_shot(mut s: App, p: std.json.Cursor) fails { std.json.Bad } {
 }
 
 /// Keeps that the provider of a run gave something, which only an item of one of its own turns shows. True when that is new.
-priv fn App.start_said_by(mut s: App, x: std.json.Cursor) -> bool fails { std.json.Bad } {
+pub fn App.start_said_by(mut s: App, x: std.json.Cursor) -> bool fails { std.json.Bad } {
     let (run, turn) = ("", "")
     text(x, "providerTurnId", mut turn)?
     if turn.is_empty() || x.str_or("type", "")? == "user_message" { return false }

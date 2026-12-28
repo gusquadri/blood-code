@@ -18,8 +18,9 @@ pub struct Warm {
     log: str
 }
 
-const KEPT_MOST: u64 = 8
+const KEPT_MOST: u64 = 4
 const KEPT_ROOM: u64 = 3000000
+const KEPT_TOTAL: u64 = 2500000
 /// How long a server may take to say what was missed before the whole thread is asked for.
 const WARM_WAIT: i64 = 10000
 /// Before the name of a thread that is read through a linked machine: it is not the one this app reads itself, even under the same id.
@@ -73,6 +74,24 @@ pub fn App.kept_hear(mut s: App, v: std.json.Cursor) fails { std.json.Bad } {
     if kind == "text-delta" { s.connect.kept[at].grow(v)? } else { s.connect.kept[at].add(std.text.from_utf8_lossy(v.raw()?)) }
     // Too much to hold: better none of it than half.
     if s.connect.kept[at].size > KEPT_ROOM { let key = s.warm.key.clone(); s.connect.kept.retain { k => k.id != key } }
+    s.kept_trim()
+}
+
+priv fn App.kept_trim(mut s: App) {
+    let total: u64 = 0
+    for k in s.connect.kept { total += k.size }
+    let drop: u64 = 0
+    while s.connect.kept.len() - drop > 1 && total > KEPT_TOTAL {
+        total -= s.connect.kept[drop].size
+        drop += 1
+    }
+    if drop == 0 { return }
+    let kept = std.mem.replace(mut s.connect.kept, [])
+    let idx: u64 = 0
+    for k in move kept {
+        if idx >= drop { s.connect.kept.push(k) }
+        idx += 1
+    }
 }
 
 /// The thread told whole takes the place of all that was kept of it.
@@ -86,6 +105,7 @@ priv fn App.kept_new(mut s: App, v: std.json.Cursor) fails { std.json.Bad } {
     if s.connect.kept.len() >= KEPT_MOST { let first = s.connect.kept[0].id.clone(); s.connect.kept.retain { k => k.id != first } }
     let size = raw.len()
     s.connect.kept.push(KeptThread { id: key, said: [raw], size, seq, tail: "", log: s.warm.log.clone() })
+    s.kept_trim()
 }
 
 /// Events after which only the whole thread says what is left of it.
