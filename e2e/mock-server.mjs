@@ -109,6 +109,8 @@ function sayList(ws, id, ask) {
 }
 // Methods that get no answer, as when the connection goes while one is on its way.
 let mute = [], reads = false
+// While the list is held back, nothing behind it on that socket arrives either, as on a slow line.
+let hold = false
 const crowdThreads = () => Array.from({ length: crowd }, (_, i) => ({ ...THREADS[0], id: `e2e-crowd-${i}`, title: `Crowd thread ${i}`, updatedAt: '2026-12-23T04:00:00.000Z', createdAt: '2026-12-23T04:00:00.000Z', ...(busy ? { status: 'running', activeRunId: `run-crowd-${i}`, latestRunStartedAt: new Date(Date.now() - 90000 * (i + 1)).toISOString() } : {}) }))
 // Threads that a first message made: the turn runs until /e2e/finish.
 const launched = new Map()
@@ -242,6 +244,7 @@ const server = Bun.serve({
     })
     if (u.pathname === '/e2e/mute' && req.method === 'POST') { mute = (u.searchParams.get('tags') ?? '').split(',').filter(Boolean); return Response.json({ ok: true }) }
     // The sockets that are open now stay open and nothing answers on them any more, as when the line died.
+    if (u.pathname === '/e2e/hold' && req.method === 'POST') { hold = u.searchParams.get('is') === '1'; if (!hold) for (const ws of sockets) { const had = ws.data.held ?? []; ws.data.held = null; for (const o of had) sendJson(ws, o) } return Response.json({ ok: true }) }
     if (u.pathname === '/e2e/deaf' && req.method === 'POST') { for (const ws of sockets) ws.data.deaf = true; return Response.json({ ok: true }) }
     if (u.pathname === '/e2e/reads' && req.method === 'POST') { reads = u.searchParams.get('is') === '1'; return Response.json({ ok: true }) }
     if (u.pathname === '/e2e/drop' && req.method === 'POST') { for (const ws of sockets) ws.close(); return Response.json({ ok: true }) }
@@ -272,7 +275,7 @@ const server = Bun.serve({
       }, { headers: CORS })
     }
     if (u.pathname === '/api/auth/session') {
-      return Response.json({ authenticated: true, role: 'owner', scopes: ['orchestration:read', 'orchestration:operate', 'terminal:operate', ...(activity === 'branch' ? ['source-control:write'] : []), ...(reads ? ['filesystem:read'] : [])], auth: { policy: 'local', bootstrapMethods: [] } })
+      return Response.json({ authenticated: true, role: 'owner', scopes: ['orchestration:read', 'orchestration:operate', 'terminal:operate', ...(activity === 'branch' ? ['source-control:write'] : []), ...(reads ? ['filesystem:read'] : [])], auth: { policy: 'local', bootstrapMethods: [] } }, { headers: CORS })
     }
     if (u.pathname === '/oauth/mcp/approval' && req.method === 'POST') {
       return Response.json({ status: 'ready', clientName: 'E2E MCP Client', redirectHost: '127.0.0.1:4444', scopes: ['orchestration:read'], csrfToken: 'csrf-e2e-1' })
@@ -313,6 +316,7 @@ const server = Bun.serve({
         }
         case 'orchestration.subscribeShell':
           ws.data.shellId = id
+          if (hold) ws.data.held ??= []
           if (ledger) return sayList(ws, id, payload)
           sendJson(ws, chunk(id, [{ kind: 'snapshot', snapshot: second ? { projects: [{ ...PROJECTS[0], id: 'proj-second' }], threads: [] } : { projects: PROJECTS, threads: activity ? [activitySnapshot().thread, ...THREADS.slice(1), ...crowdThreads().map(grouped)] : [...THREADS, ...crowdThreads(), ...(SCENES[scene]?.threads?.(THREADS[0]) ?? [])].map(grouped) } }]))
           return
@@ -379,6 +383,7 @@ const server = Bun.serve({
           const cfg = {
             version: '0.0.0-e2e',
             environmentId: envId,
+            ...(second ? { cwd: '/home/e2e' } : {}),
             label,
             environment: { environmentId: envId, label, capabilities: { storageCleanupRun: true, attachmentUploads: true } },
             providers: [

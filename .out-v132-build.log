@@ -1,0 +1,67 @@
+ok: built blood-code -> .out/v132/.new/blood-code.wasm
+ok: built blood-ride -> /home/gusquadri/Documents/repositories/blood-code/.out/v132/.new/ride.wasm
+warning: no output file specified, not emitting output
+8272 of 16278 functions from the start: 9.6 MB, then 11.8 MB
+pruned t3.css: 596 KB -> 467 KB (-1083/4974 utility rules)
+Bundled 114 modules in 89ms
+
+  main-k4hk71h6.js                  2.47 KB    (entry point)
+  chunk-main-k30r4gaw.js            5.1 KB     (chunk)
+  chunk-main-1et036en.js            51.0 KB    (chunk)
+  chunk-main-zfgtd4xy.js            5.50 KB    (chunk)
+  chunk-main-nw71g8j9.js            22.0 KB    (chunk)
+  chunk-main-dpyqzhxd.js            23.12 KB   (chunk)
+  chunk-main-yvjw2r5n.js            9.36 KB    (chunk)
+  chunk-main-w8s57c85.js            0.52 KB    (chunk)
+  chunk-main-c6xgxbzb.js            11.1 KB    (chunk)
+  chunk-main-71753gdy.js            9.70 KB    (chunk)
+  chunk-main-apw48rac.js            6.17 KB    (chunk)
+  chunk-main-p1tx1hh1.js            6.84 KB    (chunk)
+  chunk-main-1stftazz.js            41.55 KB   (chunk)
+  chunk-main-9h565y3z.js            12.1 KB    (chunk)
+  chunk-main-b7fc7dq6.js            18.34 KB   (chunk)
+  chunk-linked-m9584jcg.js          0.88 KB    (chunk)
+  chunk-flow-mhb6nvar.js            5.34 KB    (chunk)
+  chunk-mcp_app-qs79ea0s.js         16.43 KB   (chunk)
+  chunk-mcp_use-h0b8v7pv.js         0.94 KB    (chunk)
+  chunk-device_stream-20qtpkjp.js   21.97 KB   (chunk)
+  chunk-device_solid-80wv8swq.js    0.66 MB    (chunk)
+  chunk-device-7c31bd0a.js          15.27 KB   (chunk)
+  chunk-account_link-ep5kckcz.js    4.78 KB    (chunk)
+  chunk-panel_pdf-920c28s7.js       0.44 MB    (chunk)
+  chunk-ride-0n1gg8nc.js            10.1 KB    (chunk)
+  chunk-menus-3amj6jf7.js           283 bytes  (chunk)
+  chunk-aloud-500yfb6s.js           190 bytes  (chunk)
+  chunk-chat-ayqgq285.js            30.23 KB   (chunk)
+  chunk-update-vhcxjkzc.js          4.48 KB    (chunk)
+  chunk-welcome-c4wm2ntn.js         1.65 KB    (chunk)
+  chunk-home-f39h9be7.js            1.76 KB    (chunk)
+  chunk-media-jwxs95mw.js           228 bytes  (chunk)
+  chunk-clip-3gvchvj4.js            48.61 KB   (chunk)
+  chunk-chat_page-n97m8bgp.js       159 bytes  (chunk)
+  chunk-places-1zcfp1t4.js          133 bytes  (chunk)
+  chunk-comp_pen-s3tdgxfr.js        0.67 MB    (chunk)
+  chunk-link-1qs8q8ak.js            0.52 KB    (chunk)
+  chunk-panel_locks-415nvf3d.js     197.67 KB  (chunk)
+  chunk-panel_dmg-9d3g7qzq.js       89.86 KB   (chunk)
+  core-f87bkfk7.js                  0.34 MB    (entry point)
+  chunk-passkeys-nvta3608.js        2.66 KB    (chunk)
+  chunk-account-nvpnxshv.js         230 bytes  (chunk)
+  chunk-ssh-qk5h2vjh.js             165 bytes  (chunk)
+  chunk-guest-m1q93e48.js           5.1 KB     (chunk)
+  chunk-talk-wqphqb3j.js            133 bytes  (chunk)
+  chunk-heic-j7dp08e4.js            3.00 MB    (chunk)
+
+stamped ef72590b (51 immutable assets, bun=true)
+ 
+3582 assets
+3499 BLOOD-ICONS-LICENSES
+7247 index.html
+4298 mcp-chatgpt.png
+3889 mcp-claude.png
+2091 mcp-grok-bot.png
+12816 mcp-hermes-agent.png
+5851 mcp-instinct.png
+3719 mcp-muse.png
+3919 mcp-openclaw.png
+27062 mcp-poke.png
