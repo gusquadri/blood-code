@@ -57,7 +57,7 @@ const trees = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: im
 const unused = rest => `not used for ${Math.floor(rest / 24 / HOUR)} days`
 for (const tree of trees) {
   for (const n of inside(tree)) if (n === '.db' || n.startsWith('.db-')) look(join(tree, n), days * 24 * HOUR, unused, tree, most)
-  for (const n of inside(join(tree, '.out'))) if (existsSync(join(tree, '.out', n, 'blood-code.wasm'))) look(join(tree, '.out', n), days * 24 * HOUR, unused, tree)
+  for (const n of inside(join(tree, '.out'))) if (existsSync(join(tree, '.out', n, 'blood-code.wasm')) || existsSync(join(tree, '.out', n, '.vite', 'manifest.json'))) look(join(tree, '.out', n), days * 24 * HOUR, unused, tree)
 }
 // Browser profiles of tests that were killed before they could remove them.
 for (const n of inside(tmpdir())) if (/^blood-code-(e2e|corpus)-chrome-\w{6}$/.test(n)) look(join(tmpdir(), n), HOUR, () => 'left by a test')

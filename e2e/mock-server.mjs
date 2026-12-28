@@ -2,7 +2,7 @@
 // Zero-upstream-write local HTTP + WebSocket mock T3 server for Blood Code E2E & verification.
 // Serves dist/ + deterministic T3 Code RPC fixtures + read-only /e2e/health and /e2e/log endpoints.
 // Never touches :3773 or ~/.t3/userdata.
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { inScene, SCENES } from './scenes.mjs'
 import { chunk, failExit, okExit, sendJson, serveDist } from './serve.mjs'
@@ -17,12 +17,22 @@ const label = arg('--label', 'E2E Local')
 const second = args.includes('--second')
 const CORS = second ? { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } : {}
 
-if (!existsSync(join(distDir, 'blood-code.wasm'))) {
-  console.error(`Missing ${join(distDir, 'blood-code.wasm')}. Build dist first with tools/build.sh.`)
+const findPrimaryWasm = dir => {
+  if (existsSync(join(dir, 'blood-code.wasm'))) return join(dir, 'blood-code.wasm')
+  const assets = join(dir, 'assets')
+  if (existsSync(assets)) {
+    const hit = readdirSync(assets).find(f => /^blood-code-[0-9a-f]{8}\.wasm$/.test(f))
+    if (hit) return join(assets, hit)
+  }
+  return ''
+}
+const primaryWasm = findPrimaryWasm(distDir)
+if (!primaryWasm) {
+  console.error(`Missing blood-code.wasm in ${distDir}. Build dist first with tools/build.sh.`)
   process.exit(1)
 }
 let rest = ''; const kept = []
-const wasmSize = statSync(join(distDir, 'blood-code.wasm')).size
+const wasmSize = statSync(primaryWasm).size
 
 let rpcLog = []
 let serverSettings = {

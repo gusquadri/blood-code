@@ -25,9 +25,9 @@ const measure = () => {
   if (now !== told) { told = now; app.event('talk-card-fit', all.dataset.cardKey, `${all.dataset.cardFit} ${high} ${room}`) }
 }
 let seen, resizeDue = 0; const sizes = new ResizeObserver(measure)
-// Before the page is painted, so a card that is too high never shows; ignore mutations outside the card hosts.
-new MutationObserver(records => { if (touches(records, CARD_HOST, el => el.closest?.('[data-thread-details-card]'))) measure() }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-card-key', 'data-card-fit'] })
-addEventListener('resize', () => { resizeDue ||= requestAnimationFrame(() => { resizeDue = 0; measure() }) })
+const schedule = () => { resizeDue ||= requestAnimationFrame(() => { resizeDue = 0; measure() }) }
+new MutationObserver(records => { if (touches(records, CARD_HOST, el => el.closest?.('[data-thread-details-card]'))) schedule() }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-card-key', 'data-card-fit'] })
+addEventListener('resize', schedule)
 // Which limits are folded, in T3 Code's own place.
 const SHUT = 't3code:thread-details:collapsed-limits:'
 extra['card-shut'] = v => { const cut = v.indexOf('\n'); localStorage.setItem(SHUT + v.slice(0, cut), v.slice(cut + 1)) }

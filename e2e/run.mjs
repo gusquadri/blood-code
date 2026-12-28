@@ -91,6 +91,7 @@ function controls(cdp) {
   }
   // The shell loads most of its files after the first picture. What a page asks of one before that waits, and a test of it must not begin then.
   const loaded = file => cdp.eval(`(async () => { for (const end = Date.now() + 12000; Date.now() < end; await new Promise(r => setTimeout(r, 50))) {
+    if (window.__bloodLoaded?.has('${file}')) return true
     const at = performance.getEntriesByType('resource').find(e => new URL(e.name).pathname.endsWith('/${file}'))?.name; if (at) return !!await import(at) } return false })()`)
   // Real keys, so a button is pressed by Enter and Tab moves the focus as they do for a person.
   const press = async (key, modifiers = 0) => {
@@ -134,7 +135,11 @@ const modKey = async cdp => await cdp.eval('/mac/i.test(navigator.platform)') ? 
 const THREAD_SUB = 'thread:delegated-task:command%3Amcp%3Ae2e-subagent'
 
 // Of a program that is cut in two (tools/split.mjs): whether it is not, and whether the page waits for the late part.
-const isWhole = async baseUrl => !WebAssembly.Module.customSections(new WebAssembly.Module(await (await fetch(baseUrl + '/blood-code.wasm')).arrayBuffer()), 'rest').length
+const isWhole = async baseUrl => {
+  const html = await (await fetch(baseUrl + '/')).text()
+  const wasmPath = html.match(/href="([^"]*blood-code[^"]*\.wasm[^"]*)"/)?.[1] ?? '/blood-code.wasm'
+  return !WebAssembly.Module.customSections(new WebAssembly.Module(await (await fetch(new URL(wasmPath, baseUrl))).arrayBuffer()), 'rest').length
+}
 const HELD = "Promise.race([bloodCode.ready().then(() => false), new Promise(r => setTimeout(r, 60, true))])", isHeld = cdp => cdp.eval(HELD)
 
 const SUITES = {
@@ -391,7 +396,7 @@ const SUITES = {
     await cdp.goto(`${baseUrl}/env-e2e-local/e2e-thread-main`)
     await waitFor(`!!document.querySelector('[data-input=draft]')?.pen && !!document.querySelector('[data-r^="text:"]')`)
     await cdp.eval(`(async () => {
-      const { pen } = document.querySelector('[data-input=draft]'), { link } = await import(new URL('desktop.js', document.querySelector('script[type=module]').src))
+      const { pen } = document.querySelector('[data-input=draft]'), { link } = await import(document.querySelector('link[rel=modulepreload][href*="/core-"]')?.href ?? new URL('desktop.js', document.querySelector('script[type=module]').src))
       pen.edit(0, pen.said().length, 'Existing user work'); window.bloodCode.event('draft', '', 'Existing user work')
       link('https://app.t3.codes/threads/env-e2e-local/e2e-thread-main?prompt=Second%E2%80%8Bprompt')
     })()`)
@@ -1201,7 +1206,7 @@ const SUITES = {
       await post(baseUrl + '/e2e/mute?tags=orchestration.launchThread'); await write('Fold a boat'); await press('Enter'); await pause(300)
       got.sent = await starts(baseUrl) === before + 1
       await cdp.eval("window.heard = [], bloodCode.event = (e => (...a) => { if (/^conn-(lost|up)$/.test(a[0]) && a[1] === 'env-e2e-local') heard.push(a[0]); return e.apply(bloodCode, a) })(bloodCode.event)")
-      await cdp.eval("import(performance.getEntriesByType('resource').find(r => r.name.includes('/main.js')).name).then(m => m.extra.afresh())")
+      await cdp.eval("import(document.querySelector('script[type=module][src*=\"main\"]').src).then(m => m.extra.afresh())")
       got.back = await waitFor(said('Fold a boat')) && await waitFor(shows('The connection was lost.')); await pause(1200)
       got.heard = String(await cdp.eval('heard.join()')) === 'conn-lost,conn-up'; got.sockets = await sockets() === 1; got.once = await starts(baseUrl) === before + 1
       await post(baseUrl + '/e2e/mute'); await cdp.screenshot('lost-seat-afresh')
@@ -1225,7 +1230,7 @@ const SUITES = {
       await cdp.eval("localStorage.setItem('blood:machine', 'env-e2e-two')")
       const {identifier} = await cdp.send('Page.addScriptToEvaluateOnNewDocument', {source:`{ const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { if (k === 'blood:unsent') window.listFirst = !!window.listSeen; return get.call(this, k) }
         const Old = WebSocket; window.WebSocket = class extends Old { constructor(...a) { super(...a); this.addEventListener('message', e => { if (String(e.data).includes('proj-second')) setTimeout(() => { window.listSeen = true }, 200) }) } } }`})
-      cdp.late = 2500; await cdp.send('Fetch.enable', {patterns:[{urlPattern:'*/menus_keep.js*'}]})
+      cdp.late = 2500; await cdp.send('Fetch.enable', {patterns:[{urlPattern:'*/menus_keep.js*'}, {urlPattern:'*/core-*.js*'}]})
       await cdp.goto(baseUrl)
       got.waits = await waitFor(`${on('env-e2e-two')} && !!document.querySelector('${row}')?.innerText.includes('Fold a lamp') && ${said('')}`)
       got.late = !!await cdp.eval('window.listFirst'); await cdp.screenshot('lost-seat-reload')
@@ -1383,7 +1388,7 @@ const SUITES = {
       const look = () => { const d = drop(), top = document.getElementById('blood-boot-ghost') ?? d ?? document.body, app = document.getElementById('root')?.firstElementChild; n++; if (!('there' in __boot) && (d || app)) Object.assign(__boot, {there:!!d?.querySelector('svg')?.getBoundingClientRect().width, early:!app, dark:document.documentElement.classList.contains('dark')})
         if (top) { const c = getComputedStyle(top).backgroundColor; if (__boot.colours.at(-1) !== c) __boot.colours.push(c) } if (n < 600) requestAnimationFrame(look) }; requestAnimationFrame(look) }`})
     try {
-      await cdp.send('Fetch.enable', {patterns:[{urlPattern:'*/boot_ghost.js*'}]})
+      await cdp.send('Fetch.enable', {patterns:[{urlPattern:'*/boot_ghost*.js*'}]})
       for (const [name, scheme, chosen] of cases) {
         await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-color-scheme', value:scheme}]})
         // Gone before the page that writes on leaving is left, and set by the next one before anything else runs.
@@ -1589,7 +1594,7 @@ const SUITES = {
     // A draft that an earlier suite left behind makes the button Send again, so the box is emptied first.
     const open = async () => { await cdp.goto(baseUrl + '/env-e2e-local/e2e-thread-main'); if (!await waitFor("!!document.querySelector('[data-input=draft]')?.pen")) return false
       await cdp.eval("(pen => pen.edit(0, pen.said().length, ''))(document.querySelector('[data-input=draft]').pen)"); return waitFor("!!document.querySelector('[data-act=stop]')?.offsetWidth") }
-    const here = "performance.getEntriesByType('resource').some(e => e.name.includes('/chat.js') && e.responseEnd > 0)", lights = "document.getAnimations().filter(a => /^(blood-orbit|bc-workspace)$/.test(a.animationName) && a.effect.getTiming().iterations === Infinity)"
+    const here = "performance.getEntriesByType('resource').some(e => /\\/(?:chunk-)?chat(?:-[\\w-]{8})?\\.js/.test(e.name) && e.responseEnd > 0)", lights = "document.getAnimations().filter(a => /^(blood-orbit|bc-workspace)$/.test(a.animationName) && a.effect.getTiming().iterations === Infinity)"
     await post(baseUrl + '/e2e/activity?view=working'); await cdp.goto(baseUrl)
     try {
       for (const [name, media, mode] of [['own look', 'no-preference', ''], ['Blood Mode', 'no-preference', '"mode"'], ['less motion', 'reduce', '']]) {
@@ -1603,7 +1608,7 @@ const SUITES = {
         if (s.apart) bad.push(`${name}: the line moved ${s.apart} times without the ring`)
       }
       // The script that slows them comes long after they began, as on a slow line. Until then they run as fast as the screen.
-      await cdp.send('Emulation.setEmulatedMedia', {features:[]}); cdp.late = 3000; await cdp.send('Fetch.enable', {patterns:[{urlPattern:'*/chat.js*'}]})
+      await cdp.send('Emulation.setEmulatedMedia', {features:[]}); cdp.late = 3000; await cdp.send('Fetch.enable', {patterns:[{urlPattern:'*/chat.js*'}, {urlPattern:'*/chunk-chat-*.js*'}]})
       if (!await open()) bad.push('late script: no agent at work'); else {
         if (!await waitFor(`!(${here}) && ${lights}.length === 2 && ${lights}.every(a => a.effect.getTiming().easing === 'linear')`)) bad.push('late script: it was not late')
         await waitFor(here); await pause(300); const s = seen['late script'] = await watch()

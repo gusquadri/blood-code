@@ -108,7 +108,7 @@ priv fn small_asks(n: i64) -> str { let out = SMALL_CALL.clone(); for i in 0..n 
 
 test "the map is used with the keyboard and steps from turn to turn" {
     let s = app_thread(small_asks(3))?
-    let n = s.stops().len().to_i64()
+    let n = s.stops_count()
     assert n >= 3
     s.map_seen("0 0 0 100 24 0 0")
     assert s.map_beside(true) == -1 && s.map_beside(false) == 1

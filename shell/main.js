@@ -52,7 +52,7 @@ Object.assign(extra, {
   seat: id => {
     const m = list.find(m => m.id === id); if (!m) return; const was = ws, s = extra.fleetTake?.(id); at = m; clearTimeout(timer); localStorage.setItem('blood:machine', id)
     if (was) setTimeout(() => was.close(), 2000); if (s) adopt(s); else { ws = undefined; queueMicrotask(connect) }
-    extra.here(''); queueMicrotask(() => { for (const f of hello) f() })
+    extra.here(''); queueMicrotask(() => app.batch(() => { for (const f of hello) f() }))
   },
   // The older part of a thread. It is long and Blood reads bytes, so it is never made into text.
   past: async v => { const [id, from, env, gen] = v.split('\n'); let raw = ''; try { raw = await request(`/api/orchestration/threads/${encodeURIComponent(id)}/history?cursor=${encodeURIComponent(from)}`, '', 'GET', '', true) } catch (e) { on.E(String(e)) } stick(() => app.event('past', `${env}\t${id}\t${gen}`, raw)) },
@@ -68,13 +68,13 @@ const on = {
 // Kick off EVERY independent boot fetch, IPC, discovery, and WebSocket handshake in parallel at t=0.
 const front = page.front.name
 // A chat beside this one is the same app in a frame: it takes the program this page already has.
-const one = parent !== window && new URLSearchParams(location.search).get('one'), build = window.bloodCodeBuild = new URL(import.meta.url).search
+const one = parent !== window && new URLSearchParams(location.search).get('one'), build = window.bloodCodeBuild = import.meta.url
 // Only from a page of the same build: the one around it may have been open since before an update.
 const lent = () => { try { return one && parent.bloodCodeBuild === build ? parent.bloodCodeProgram : undefined } catch { } }
 const wasmPromise = window.bloodCodeProgram = lent() ?? load()
 const servedPromise = served()
 const initialSettingsPromise = window.desktopBridge?.getClientSettings?.().catch(() => null) ?? Promise.resolve(null)
-const marksPromise = fetch('./marks.svg').then(r => r.ok ? r.text() : '').catch(() => '')
+const marksPromise = fetch(new URL('./marks.svg', import.meta.url)).then(r => r.ok ? r.text() : '').catch(() => '')
 const guestPromise = front === 'guest' ? import('./guest.js') : Promise.resolve(undefined)
 
 // Eagerly discover machines & pre-open the WebSocket while blood-code.wasm downloads and compiles!
@@ -131,6 +131,14 @@ const stick = f => {
     else if (end && grew) ending ||= requestAnimationFrame(() => { ending = 0; if (scroller() === s && s?.scrollTop >= top - 1) bottom() })
   }
 }
+const cssReady = () => Promise.all([...document.querySelectorAll('link[data-blood-css]')].map(l =>
+  l.media !== 'print' ? null : new Promise(r => {
+    const done = () => { l.media = 'all'; r() }
+    if (l.sheet) return done()
+    l.addEventListener('load', done, { once: true })
+    l.addEventListener('error', done, { once: true })
+  })
+))
 // The desktop app gives a custom frontend T3's own origin, so what the reader chose there is here too.
 let firstLook = true
 async function look({ clientSettings } = {}) {
@@ -139,18 +147,22 @@ async function look({ clientSettings } = {}) {
   const chosen = window.__bloodBoot?.chosen()
   app.event('look', '', JSON.stringify({ look: get('blood:look') ?? '', bloodPalette: get('blood:palette') ?? '', icons: get('blood:icons') ?? '', iconWeight: get('blood:icon-weight') ?? '', marks: get('blood:lucide-marks') ?? '', theme: get('t3code:theme') ?? 'system', mode: get('t3code:theme-appearance-mode') ?? '', follow: get('t3code:theme-follow-system') === true, halves: get('t3code:theme-halves:v1'), themes: [get('t3code:environment-themes:v1') ?? [], get('t3code:themes:v1') ?? []], editor: get('t3code:last-editor'), settings: settings ?? get('t3code:client-settings:v1') ?? {}, dark: matchMedia('(prefers-color-scheme: dark)').matches }))
   wear()
-  // The look may need the late part of the program (program.js). A look that brings no colour of its own leaves the one the page began with, which goes.
-  await app.ready()
+  // The look may need the late part of the program (program.js). Wait for non-blocking stylesheets too before removing #boot-shell.
+  await Promise.all([app.ready(), cssReady()])
   for (const e of [doc, document.body]) if (e.style.backgroundColor.includes('--boot-paper')) e.style.backgroundColor = ''
   window.__bloodWorn?.(chosen)
 }
 if (window.desktopBridge || window.webkit?.messageHandlers?.blood) { doc.classList.add('electron'); if (/Mac/.test(navigator.platform)) doc.classList.add('mac') }
 extra.look = look; matchMedia('(prefers-color-scheme: dark)').addEventListener('change', look)
-if (front) app.event('front', front, JSON.stringify(await page.about(extra)))
-if (isServed) app.event('talk-paths', '1', '')
-// A chat beside this one says so before anything is drawn. shell/panel.js does the rest.
-if (one) app.event('panel-one', '', one)
-app.tick(); await look()
+const frontData = front ? JSON.stringify(await page.about(extra)) : ''
+app.batch(() => {
+  if (front) app.event('front', front, frontData)
+  if (isServed) app.event('talk-paths', '1', '')
+  // A chat beside this one says so before anything is drawn. shell/panel.js does the rest.
+  if (one) app.event('panel-one', '', one)
+  app.tick()
+})
+await look()
 // The first page may have needed the late part of the program (program.js).
 await app.ready()
 const area = front ? document.body : find('[data-chat-canvas]'), room = () => app.event('room', '', `${area.clientWidth} ${Math.round(area.querySelector('[class*="--chat-content-max-width"]')?.getBoundingClientRect().width ?? 784)}`); new ResizeObserver(room).observe(area); room()
@@ -221,8 +233,10 @@ function starts(all, seat, now) { const live = all.filter(m => !m.off), want = [
 function applyPicked(discovered) {
   list = discovered; at = starts(list, seat, at?.id)
   const primary = list.find(m => m.primary) ?? list.find(m => m.local)
-  if (primary) app.event('place-primary', primary.id)
-  app.event('machines', '', JSON.stringify(list.map(m => ({ id: m.id, label: m.label, about: m.about ?? (m.local ? 'This device' : 'From T3 Code'), on: m === at, ours: !!m.ours, off: !!m.off, relay: !!m.relay })))); if (!at) app.event('machine')
+  app.batch(() => {
+    if (primary) app.event('place-primary', primary.id)
+    app.event('machines', '', JSON.stringify(list.map(m => ({ id: m.id, label: m.label, about: m.about ?? (m.local ? 'This device' : 'From T3 Code'), on: m === at, ours: !!m.ours, off: !!m.off, relay: !!m.relay })))); if (!at) app.event('machine')
+  })
 }
 async function pick() {
   if (over) return
@@ -230,10 +244,12 @@ async function pick() {
 }
 function onSocketReady(s, mine) {
   s.up = true; if (ws !== s) return
-  app.event('place-failed-url', mine.id, ''); app.event('conn-up', mine.id); app.start(nonce); window.ready = mine.label
-  if (seat.far) { app.event('lk-open', seat.far); seat = { machine: seat.machine, thread: '' } }
-  if (seat.thread) { app.event(seat.machine && seat.machine !== at.id && !list.some(m => m.id === seat.machine && !m.off) ? 'astray' : 'open', seat.thread); seat = { machine: seat.machine, thread: '' } }
-  if (first) app.event('page', first); first = ''
+  app.batch(() => {
+    app.event('place-failed-url', mine.id, ''); app.event('conn-up', mine.id); app.start(nonce); window.ready = mine.label
+    if (seat.far) { app.event('lk-open', seat.far); seat = { machine: seat.machine, thread: '' } }
+    if (seat.thread) { app.event(seat.machine && seat.machine !== at.id && !list.some(m => m.id === seat.machine && !m.off) ? 'astray' : 'open', seat.thread); seat = { machine: seat.machine, thread: '' } }
+    if (first) app.event('page', first); first = ''
+  })
   setTimeout(() => window.__bloodGhostSave?.(), 1500)
 }
 async function connect() {
@@ -314,14 +330,14 @@ async function switchTo(id, on) { try { await enable(id, on); if (at?.id === id 
 addEventListener('online', () => app.event('conn-net', '', 'on')); addEventListener('offline', () => app.event('conn-net', '', 'off')); if (!navigator.onLine) app.event('conn-net', '', 'off')
 document.addEventListener('visibilitychange', () => { if (!document.hidden) app.event('conn-wake') }); window.desktopBridge?.onSystemResume?.(() => app.event('conn-wake'))
 hello.push(look, () => app.event('panel-server', '', window.bloodCodeServer ?? ''))
-if (front) { for (const f of ['talk', 'media', 'chat_page']) import(`./${f}.js`); fetch('./panel_icons.svg').then(r => r.text()).then(t => { const e = document.createElement('div'); e.innerHTML = t; e.firstElementChild.style.position = 'absolute'; document.body.append(e.firstElementChild) }).catch(() => {}); page.open({ pair, extra }) } else {
-connect()
-const core = Promise.allSettled([
-  import('./talk.js'), import('./status_pill.js'), import('./menus.js'), import('./comp.js'), import('./snap.js'), import('./comp_mic.js'),
-  import('./panel.js'), import('./settings.js'), import('./work.js'), import('./git.js'), import('./fleet.js'),
-])
-core.then(() => { import('./desktop.js'); import('./browser.js') })
-import('./chat_page.js'); import('./media.js'); import('./sidebar.js'); import('./chat.js') }
+if (front) {
+  import('./talk.js'); import('./media.js'); import('./chat_page.js'); import('./places.js')
+  fetch(new URL('./panel_icons.svg', import.meta.url)).then(r => r.text()).then(t => { const e = document.createElement('div'); e.innerHTML = t; e.firstElementChild.style.position = 'absolute'; document.body.append(e.firstElementChild) }).catch(() => {})
+  page.open({ pair, extra })
+} else {
+  connect()
+  import('./core.js').then(() => import('./chat.js'))
+}
 // What the first picture does not need comes when the page has a moment. What Blood asks of it before that waits in `early`.
 const moment = new Promise(ok => window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 2000 }) : setTimeout(ok, 400))
 moment.then(() => Promise.allSettled([import('./update.js'), import('./welcome.js'), import('./home.js'), import('./linked.js'),
@@ -333,7 +349,5 @@ addEventListener('pagehide', () => window.__bloodGhostSave?.())
 
 // Marks that are pictures, once for the whole page.
 marksPromise.then(t => { if (t) document.body.insertAdjacentHTML('beforeend', t) }).catch(() => {})
-// edit_far.js puts its own part around what this one does, so it is here first.
-import('./places.js')
 // The account at T3 Connect. A sign-out takes its machines away; when the one in use was among them, the page starts over.
 Promise.all([import('./account.js'), import('./account_link.js')]).then(([a, l]) => { Object.assign(extra, a.acts, l.acts); if (front) return; const again = async () => { const was = at?.id; await pick(); if (was && !list.some(m => m.id === was)) location.reload() }; l.listen(again); a.start(again) })

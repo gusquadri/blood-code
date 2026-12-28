@@ -2293,6 +2293,7 @@ blood_code.App.inherited
 blood_code.App.is_flat_row
 blood_code.App.is_here
 blood_code.App.is_steer
+blood_code.App.item_late
 blood_code.App.items_join
 blood_code.App.keep
 blood_code.App.keep_back
@@ -2372,6 +2373,7 @@ blood_code.App.link_paint
 blood_code.App.link_stays
 blood_code.App.link_tick
 blood_code.App.linkin_event
+blood_code.App.links_thread
 blood_code.App.list_again
 blood_code.App.list_caught
 blood_code.App.list_folder
@@ -2605,6 +2607,7 @@ blood_code.App.pill_rests
 blood_code.App.pill_steps
 blood_code.App.pill_takes
 blood_code.App.pill_work
+blood_code.App.pj_learn
 blood_code.App.pk_can
 blood_code.App.pk_list
 blood_code.App.pk_picks
@@ -2899,7 +2902,10 @@ blood_code.App.stash_event
 blood_code.App.steer_tip
 blood_code.App.steered_by
 blood_code.App.step_hidden
-blood_code.App.stops
+blood_code.App.stop_at
+blood_code.App.stop_item
+blood_code.App.stops_before
+blood_code.App.stops_count
 blood_code.App.strained
 blood_code.App.strategy
 blood_code.App.strayed
@@ -3321,6 +3327,7 @@ blood_code.App.with_made
 blood_code.App.woe_key
 blood_code.App.woe_off
 blood_code.App.woken_by
+blood_code.App.words_draw
 blood_code.App.work_answer
 blood_code.App.work_beat
 blood_code.App.work_cut
@@ -3789,6 +3796,7 @@ blood_code.folder_at
 blood_code.forget
 blood_code.gather_from
 blood_code.generated_name
+blood_code.git_plain
 blood_code.git_sent
 blood_code.git_total
 blood_code.given_paths

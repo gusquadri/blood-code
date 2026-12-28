@@ -201,7 +201,7 @@ test "a turn that is not long is drawn whole, and a tall window asks for more on
 
 test "the map keeps the turns that are not drawn, says which one is in view, and goes to them" {
     let s = win_long(500)?
-    assert s.stops().len() == 2
+    assert s.stops_count() == 2
     // The page shows no message of the reader: what is in view is the end of the last turn.
     s.event("talk-seen", "", "-1 -1 0 60 100 -1 1")
     assert s.talk.seen_from == 1 && s.talk.seen_to == 1 && s.talk.small.map.now == 1

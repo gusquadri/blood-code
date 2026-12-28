@@ -37,12 +37,18 @@
     if (!raw) return
     const saved = JSON.parse(raw)
     if (!saved?.html || Date.now() - saved.t > TTL || saved.dark !== start.dark) return
-    const host = document.createElement('div')
-    host.id = 'blood-boot-ghost'
-    host.setAttribute('aria-hidden', 'true')
-    host.style.cssText = 'position:fixed;inset:0;z-index:45;pointer-events:none;background:var(--boot-paper)'
-    host.innerHTML = saved.html
-    document.body.appendChild(host)
-    setTimeout(() => host.remove(), 2500)
+    const showGhost = () => {
+      if (start.worn || !document.getElementById('boot-shell')) return
+      const host = document.createElement('div')
+      host.id = 'blood-boot-ghost'
+      host.setAttribute('aria-hidden', 'true')
+      host.style.cssText = 'position:fixed;inset:0;z-index:45;pointer-events:none;background:var(--boot-paper)'
+      host.innerHTML = saved.html
+      document.body.appendChild(host)
+      setTimeout(() => host.remove(), 2500)
+    }
+    const css = document.querySelector('link[data-blood-css]')
+    if (!css || css.media !== 'print') showGhost()
+    else css.addEventListener('load', () => { css.media = 'all'; showGhost() }, { once: true })
   } catch { }
 })()

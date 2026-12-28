@@ -204,9 +204,13 @@ const localBearer = async http => {
 export const served = () => serving ??= (async () => {
   if (bridge() || native() || !/^https?:$/.test(location.protocol)) return
   try {
-    const r = await fetch('/api/auth/session', { credentials: 'include' }), s = r.ok && r.headers.get('content-type')?.includes('json') && await r.json(); if (!s) return
+    const [r, desc] = await Promise.all([
+      fetch('/api/auth/session', { credentials: 'include' }),
+      known(undefined, location.origin).catch(() => null),
+    ])
+    const s = r.ok && r.headers.get('content-type')?.includes('json') && await r.json(); if (!s) return
     if (!s.authenticated) { if (!/^\/(pair|guest|approve-agent|connect-agent)\/?$/.test(location.pathname)) location.replace('/pair'); return }
-    const d = await known(undefined, location.origin), to = new URL('/ws', location.origin.replace(/^http/, 'ws'))
+    const d = desc ?? await known(undefined, location.origin), to = new URL('/ws', location.origin.replace(/^http/, 'ws'))
     let freshAt = Date.now()
     to.searchParams.set('orchestrationProtocol', '2'); to.searchParams.set('clientCapabilities', 'settingsSecretReferences')
     return { id: d.environmentId, label: d.label, local: true, socket: async () => { if (!freshAt || Date.now() - freshAt >= 3000) await known(d.environmentId, location.origin); freshAt = 0; return seat(to.href, { http: location.origin, cookie: true }) } }

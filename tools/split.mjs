@@ -62,7 +62,7 @@ try {
     for (const n of keep) for (const m of calls.get(n) ?? []) if (!ours(m) || n.startsWith('blood$std.')) keep.add(m)
     writeFileSync(at('keep'), [...keep].join('\n'))
     run('wasm-split', whole, '--keep-funcs=@' + at('keep'), '-o1', at('first'), '-o2', at('rest'))
-    const rest = readFileSync(at('rest')), name = `blood-code.rest-${createHash('sha256').update(rest).digest('hex').slice(0, 12)}.wasm`
+    const rest = readFileSync(at('rest')), name = `blood-code.rest-${createHash('sha256').update(rest).digest('hex').slice(0, 8)}.wasm`
     // The first part says what the other one is called, in a section of its own.
     const text = s => Buffer.from([s.length, ...Buffer.from(s)]), body = Buffer.concat([text('rest'), Buffer.from(name)])
     if (body.length > 127) throw Error('that name is too long'); const first = Buffer.concat([readFileSync(at('first')), Buffer.from([0, body.length]), body])

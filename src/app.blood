@@ -48,6 +48,7 @@ pub struct App {
     /// Those that were gone over once more, with all that stands around them, since the rows were drawn anew for anything but words:
     /// a few things learn of a change only after that, and nothing says that their row reads differently now.
     settled: Vec<str>
+    holding: bool
 }
 
 pub fn App.new() -> App {
@@ -56,7 +57,7 @@ pub fn App.new() -> App {
         projects: [], threads: [], models: Map.new(), machine: "", editor: "", editors: [], access: "", scratch: 0, open: "", like: "", home: "", items: [], runs: [],
         branch: "", added: 0, removed: 0, draft: "", search: "", details: true, folded: [], unfolded: [],
         update: Update.new(), load: Load.new(), places: Places.new(), peers: Peers.new(), map: MapUi.new(), routing: Routing.new(), frame_key: "", aside_dirty: true, aside_shown: false, list_some: false, side_near: false, side_stale: [], side_slots: Map.new(), calm: false, folds: false, loud: false, besides: true, words: false, more: false,
-        warm: Warm.default(), rows_dirty: true, rows_again: false, aside_again: false, far_came: false, near_came: false, only_news: false, rows_were: [], rows_end: "", grown: [], settled: [],
+        warm: Warm.default(), rows_dirty: true, rows_again: false, aside_again: false, far_came: false, near_came: false, only_news: false, rows_were: [], rows_end: "", grown: [], settled: [], holding: false,
         notice: "", notice_until: 0, kit: Kit.new(), recents: Recents.new(), cal: Cal.new(), clones: CloneSays.new(), menus: Menus.new(), talk: Talk.new(), panel: Panel.new(), pages: Pages.new(), desk: Desk.new(), now: 0, zone: 0, list_old: true, stale: [], blood: true, red_blood: false, living: Living.new(), machines: Machines.new(), fleet: Fleet.new(), media: Media.new(), room: 0, lane: 0, window: Window.new(), connect: Connect.new(), comp: Comp.new(),
     }
 }
@@ -338,11 +339,25 @@ priv fn flip(mut list: Vec<str>, key: str) {
 pub fn App.say(mut s: App, what: str) { s.notice = what.clone(); s.notice_until = s.now + 8000 }
 
 pub fn App.event(mut s: App, name: str, id: str, value: str) {
+    if name == "batch-begin" { s.holding = true; return }
+    if name == "batch-end" { s.holding = false; if !s.frame_key.is_empty() || s.now > 0 { s.render() }; return }
     // Not every event is drawn at once. Where the conversation is scrolled to comes with the words that come into it, and matters only there.
     if name != "talk-seen" { s.besides = true }
     // These only keep something for later. The first comes before every click, so it must cost nothing.
     if name == "at" || name == "fleet-over" { let _ = s.kit_event(name, id, value); return }
     if name == "panel-term-tick" { s.term_tick(); return }
+    if name == "draft" && !s.holding && !s.frame_key.is_empty() && !s.open.is_empty() && s.kit.layer.is_empty() && s.kit.page.is_empty() && !s.asking() && !s.panel.alone && !s.menus.sending && !s.comp.stash.open && s.comp.edits.is_empty() && s.comp.rich.shelf.is_empty() {
+        let had_empty = s.nothing()
+        s.comp_typed(value)
+        s.draft = value.clone()
+        s.follow_note()
+        s.comp_step()
+        s.dom.paint("send", s.v_send())
+        s.dom.paint("hint", s.v_hint())
+        if had_empty != s.nothing() { s.dom.paint("controls", s.v_controls_menus()) }
+        s.comp_paint()
+        return
+    }
     // Comes with every step of the wheel. Only the map beside the conversation follows it.
     if name == "talk-seen" { let far = s.talk.far; s.map_seen(value); if s.talk.far == far && !s.frame_key.is_empty() { s.scroll_paint(); return } }
     // Comes with every letter typed, after the letter itself. It matters once a list opens at the caret, or while one is open.
@@ -425,7 +440,7 @@ pub fn App.event(mut s: App, name: str, id: str, value: str) {
     if name != "draft" && name != "menus-caret" { s.rows_changed() }
     s.calm = folds
     s.folds = folds
-    s.render()
+    if !s.holding { s.render() }
     s.calm = false
     s.folds = false
 }

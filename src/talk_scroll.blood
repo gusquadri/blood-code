@@ -84,15 +84,48 @@ pub fn App.cut_none(mut s: App) { if !s.talk.cut.is_empty() { s.talk.cut = ""; s
 
 pub struct Stop { item: u64, ask: str, reply: str }
 
-/// The turns the map shows, one for each message of the reader.
-pub fn App.stops(s: App) -> Vec<Stop> {
-    let out: Vec<Stop> = []
+pub fn App.stops_count(s: App) -> i64 {
+    let n: i64 = 0
     for i in s.turn_item()..s.items.len() {
         let it: view Item = s.items[i]
-        if it.kind == "user_message" { if !s.talk_waits(it.run) { out.push(Stop { item: i, ask: it.text.clone(), reply: "" }) } }
-        else if it.kind == "assistant_message" && !out.is_empty() { let k = out.len() - 1; out[k].reply = it.text.clone() }
+        if it.kind == "user_message" && !s.talk_waits(it.run) { n += 1 }
     }
-    out
+    n
+}
+
+pub fn App.stops_before(s: App, first: u64) -> i64 {
+    let n: i64 = 0
+    let from = s.turn_item()
+    let end = if first < s.items.len() { first } else { s.items.len() }
+    for i in from..end {
+        let it: view Item = s.items[i]
+        if it.kind == "user_message" && !s.talk_waits(it.run) { n += 1 }
+    }
+    n
+}
+
+pub fn App.stop_item(s: App, target: i64) -> Option<u64> {
+    if target < 0 { return .None }
+    let idx: i64 = 0
+    for i in s.turn_item()..s.items.len() {
+        let it: view Item = s.items[i]
+        if it.kind == "user_message" && !s.talk_waits(it.run) {
+            if idx == target { return .Some(i) }
+            idx += 1
+        }
+    }
+    .None
+}
+
+pub fn App.stop_at(s: App, target: i64) -> Option<Stop> {
+    let .Some(item) = s.stop_item(target) else { return .None }
+    let reply = ""
+    for i in item + 1..s.items.len() {
+        let it: view Item = s.items[i]
+        if it.kind == "user_message" && !s.talk_waits(it.run) { break }
+        if it.kind == "assistant_message" { reply = it.text.clone() }
+    }
+    .Some(Stop { item, ask: s.items[item].text.clone(), reply })
 }
 
 pub fn App.scroll_paint(mut s: App) {

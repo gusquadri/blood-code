@@ -59,10 +59,16 @@ document.addEventListener('dragover', e => { if (files(e)) { e.preventDefault();
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) lit() })
 document.addEventListener('drop', e => { if (files(e)) { e.preventDefault(); lit(); hold(e.dataTransfer.files) } })
 const draft = () => aside('[data-input=draft]')
+let wasCue = false
 const caret = edited => {
   const p = pen(); if (!p || document.activeElement !== draft()) return; const { start, end } = p.range(); if (start !== end) return
-  const t = p.mute() ? '' : p.said(), after = t.slice(start), b = aside('[data-chat-composer-main-surface]').getBoundingClientRect()
-  app.event('menus-caret', [edited, after.trim() ? 1 : 0, ...[b.x, b.y, b.width, innerHeight].map(v => Math.round(v * 100)), after.match(/^\S*/)[0]].join(' '), t.slice(0, start))
+  const t = p.mute() ? '' : p.said(), before = t.slice(0, start)
+  const line = before.slice(before.lastIndexOf('\n') + 1)
+  const mayCue = !!(fill() || lurks || /[@/$#]/.test(line))
+  if (!mayCue && !wasCue) return
+  wasCue = mayCue
+  const after = t.slice(start), b = aside('[data-chat-composer-main-surface]').getBoundingClientRect()
+  app.event('menus-caret', [edited, after.trim() ? 1 : 0, ...[b.x, b.y, b.width, innerHeight].map(v => Math.round(v * 100)), after.match(/^\S*/)[0]].join(' '), before)
 }
 const fill = () => aside('[data-r=layer] [data-fill]')
 document.addEventListener('input', e => { if (e.target !== draft()) return; if (held.size) app.event('menus-check'); caret(1) })
@@ -191,10 +197,13 @@ document.addEventListener('focusout', e => { if (titled(e)) setTimeout(() => app
 const scoped = () => { let v = sessionStorage.getItem('blood:scopes'); if (v === null) sessionStorage.setItem('blood:scopes', v = localStorage.getItem('blood:scopes') ?? '[]'); return v }
 // What the reader set on this device.
 const kept = (key, name, v = localStorage.getItem(key)) => { if (v) app.event(name, '', v) }, editor = () => { const e = localStorage.getItem('blood:editor'); if (e) app.event('menus-editor-is', e) }
-const mine = async () => { const m = await window.desktopBridge?.getClientSettings?.().catch(() => null) ?? get('t3code:client-settings:v1'); if (m) app.event('menus-settings', '', JSON.stringify(m)) }
-await mine(); if (scoped() !== '[]') kept('blood:scopes', 'menus-scopes', scoped()); kept('blood:hides', 'menus-hides')
+const mine = () => {
+  if (window.desktopBridge?.getClientSettings) return window.desktopBridge.getClientSettings().catch(() => null).then(m => { const v = m ?? get('t3code:client-settings:v1'); if (v) app.event('menus-settings', '', JSON.stringify(v)) })
+  const m = get('t3code:client-settings:v1'); if (m) app.event('menus-settings', '', JSON.stringify(m))
+}
+mine(); if (scoped() !== '[]') kept('blood:scopes', 'menus-scopes', scoped()); kept('blood:hides', 'menus-hides')
 // Said again to a machine that is in use from now on.
-hello.push(async () => { kept('blood:acts', 'menus-act-last'); kept('blood:scopes', 'menus-scopes', scoped()); kept('blood:hides', 'menus-hides'); editor(); await mine() })
+hello.push(() => { app.batch(() => { kept('blood:acts', 'menus-act-last'); kept('blood:scopes', 'menus-scopes', scoped()); kept('blood:hides', 'menus-hides'); editor(); mine() }) })
 const dresses = localStorage.getItem('blood:group-marks'); if (dresses) app.event('menus-grp-marks', '', dresses)
 // Another window of this device changed them.
 addEventListener('storage', e => { if (e.key === 'blood:group-marks') app.event('menus-grp-marks', '', e.newValue ?? '') })

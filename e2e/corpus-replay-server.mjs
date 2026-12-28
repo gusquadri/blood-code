@@ -2,7 +2,7 @@
 // Strictly READ-ONLY local replay server for real-thread corpus sweeps (`e2e/corpus-sweep.mjs --corpus <file>`).
 // Replays a corpus JSON (assembled from sanctioned read-only t3_thread_list / t3_thread_read outputs)
 // over T3 Code's Orchestration v2 WebSocket protocol, and explicitly refuses & logs ANY mutating RPC.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { READ_ONLY_ALLOW } from './read-only.mjs'
 import { chunk, failExit, okExit, sendJson, serveDist } from './serve.mjs'
@@ -13,8 +13,9 @@ const distDir = resolve(arg('--dist', join(import.meta.dir, '..', 'dist')))
 const corpusFile = resolve(arg('--corpus', ''))
 const reqPort = Number(arg('--port', '0'))
 
-if (!existsSync(join(distDir, 'blood-code.wasm'))) {
-  console.error(`Missing ${join(distDir, 'blood-code.wasm')}. Build dist first with tools/build.sh.`)
+const hasWasm = existsSync(join(distDir, 'blood-code.wasm')) || (existsSync(join(distDir, 'assets')) && readdirSync(join(distDir, 'assets')).some(f => /^blood-code-[0-9a-f]{8}\.wasm$/.test(f)))
+if (!hasWasm) {
+  console.error(`Missing blood-code.wasm in ${distDir}. Build dist first with tools/build.sh.`)
   process.exit(1)
 }
 if (!corpusFile || !existsSync(corpusFile)) {

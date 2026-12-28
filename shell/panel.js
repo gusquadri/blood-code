@@ -17,13 +17,34 @@ if (alone) {
 extra['panel-near'] = () => requestAnimationFrame(() => find('[data-r="panel-tabs"] [data-active-tab="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
 extra['panel-up'] = tab => parent.bloodCode?.event('panel-tab', tab, alone)
 if (alone) window.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && /^Key[KP]$/.test(e.code) && !e.altKey && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); parent.focus(); parent.bloodCode?.event(e.code === 'KeyK' ? 'menu-palette' : 'menu-files') } }, true)
-const soon = new Map(), app = window.bloodCode, find = s => document.querySelector(s), text = u => fetch(u).then(r => r.text())
-const [codeCss, treeCss, codeIcons, fileIcons, findCss, findIcons] = await Promise.all(['./panel_code.css', './panel_tree.css', './panel_code.svg', './panel_icons.svg', './panel_find.css', './panel_find.svg'].map(text))
-const sheet = css => { const s = new CSSStyleSheet(); s.replaceSync(css); return s }, svg = t => { const d = document.createElement('div'); d.innerHTML = t; return d.firstElementChild }
-const looks = { 'diffs-container': [sheet(codeCss), svg(codeIcons)], 'file-tree-container': [sheet(treeCss), svg(fileIcons)], 'x-find': [sheet(findCss), svg(findIcons)] }
-const icons = svg(fileIcons); icons.style.position = 'absolute'; document.body.append(icons)
+const soon = new Map(), app = window.bloodCode, find = s => document.querySelector(s), text = u => fetch(new URL(u, import.meta.url)).then(r => r.text())
+const sheet = css => { const s = new CSSStyleSheet(); s.replaceSync(css); return s }
+const svg = t => { const d = document.createElement('div'); d.innerHTML = t; return d.firstElementChild }
+const lookFiles = { 'diffs-container': ['./panel_code.css', './panel_code.svg'], 'file-tree-container': ['./panel_tree.css', './panel_icons.svg'], 'x-find': ['./panel_find.css', './panel_find.svg'] }
+const sheets = { 'diffs-container': new CSSStyleSheet(), 'file-tree-container': new CSSStyleSheet(), 'x-find': new CSSStyleSheet() }
+const artReady = {}, pendingRoots = { 'diffs-container': [], 'file-tree-container': [], 'x-find': [] }, lookPromises = {}
+let fileIconsPromise
+const getFileIcons = () => fileIconsPromise ??= text('./panel_icons.svg').then(t => { const el = svg(t); el.style.position = 'absolute'; document.body.append(el); return el }).catch(() => null)
+const loadLook = kind => lookPromises[kind] ??= Promise.all([
+  text(lookFiles[kind][0]),
+  kind === 'file-tree-container' ? getFileIcons() : text(lookFiles[kind][1]).then(svg),
+]).then(([css, art]) => {
+  sheets[kind].replaceSync(css)
+  artReady[kind] = art
+  if (art) for (const r of pendingRoots[kind].splice(0)) r.prepend(art.cloneNode(true))
+}).catch(() => {})
+const idleIcons = window.requestIdleCallback ?? (fn => setTimeout(fn, 150))
+idleIcons(() => { if (!fileIconsPromise) getFileIcons() })
 // Blood writes <x-shade> inside a host; what it puts in there lives in the host's shadow root.
-const room = e => { const host = e.parentElement; if (host.shadowRoot) return host.shadowRoot; const r = host.attachShadow({ mode: 'open' }), [css, art] = looks[host.localName]; r.adoptedStyleSheets = [css]; r.append(art.cloneNode(true)); r.addEventListener('scroll', scrolled, true); return r }
+const room = e => {
+  const host = e.parentElement; if (host.shadowRoot) return host.shadowRoot
+  const kind = host.localName, r = host.attachShadow({ mode: 'open' })
+  r.adoptedStyleSheets = [sheets[kind]]
+  if (artReady[kind]) r.append(artReady[kind].cloneNode(true))
+  else { pendingRoots[kind].push(r); loadLook(kind) }
+  r.addEventListener('scroll', scrolled, true)
+  return r
+}
 customElements.define('x-shade', class extends HTMLElement {
   get firstChild() { return this.parentElement ? room(this).firstChild : null }
   insertBefore(n, before) { return room(this).insertBefore(n, before) }

@@ -80,8 +80,14 @@ export async function boot(program, { root, send, on = {} }) {
   const needs = new Map(), nowhere = s => { let l = needs.get(s); if (!l) needs.set(s, l = (s.includes('(') ? [s.slice(0, s.indexOf('('))] : s.split(',')).map(p => [...p.matchAll(/\[(data-[\w-]+)/g)].map(m => m[1]).filter(n => rare.has(n)))); return l.every(p => p.some(n => !rare.get(n))) }
   const timed = f => { const t = performance.now(), r = f(); drain(); const d = performance.now() - t; stats.frames++; stats.ms += d; stats.max = Math.max(stats.max, d); return r }
   const bad = s => { if (!gone() && !paused()) on.E?.('bad frame ' + String(s).slice(0, 200)) }
+  let batchDepth = 0
   const api = {
     stats, nodes, place, region, nowhere, exports: x, handle: h, timed, drain, ready, start: nonce => told(() => timed(() => give(x.blood_code_start, nonce))), tick: () => told(() => timed(() => x.blood_code_tick(h, Date.now(), -new Date().getTimezoneOffset()))),
+    batch: fn => {
+      if (paused()) return fn()
+      if (++batchDepth === 1) api.event('batch-begin')
+      try { return fn() } finally { if (--batchDepth === 0) api.event('batch-end') }
+    },
     event: (name, id = '', value = '') => {
       const say = () => timed(() => {
         if (typeof value === 'string') return give(x.blood_code_event, `${name}\n${id}\n${value}`)

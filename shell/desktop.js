@@ -187,6 +187,3 @@ Object.assign(extra, {
   'desk-snap-plan': async v => { try { app.event('desk-snap-plan', '', JSON.stringify(await bridge.previewSnapShotConfig(JSON.parse(v)) ?? null)) } catch (e) { app.event('desk-snap-plan-not', '', e instanceof Error ? e.message : '') } },
   'desk-snap-apply': async id => { try { app.event('desk-snap-applied', '', JSON.stringify(await bridge.applySnapShotConfig(id))) } catch (e) { app.event('desk-snap-apply-not', '', e instanceof Error ? e.message : '') } },
 })
-
-// The rest of what the app offers, after the links above are in place.
-import('./app_own.js'); import('./ports.js'); import('./ssh_ask.js'); import('./edit_far.js'); import('./ssh.js'); import('./browser_who.js'); import('./popout.js')

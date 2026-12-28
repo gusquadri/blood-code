@@ -60,5 +60,6 @@ if { [ ! -f "$kept/blood-code.wasm" ] || [ -n "$FRESH" ]; } && [ "$(name "$@")" 
 fi
 node tools/stamp.mjs "$out/.new"
 find "$out" -mindepth 1 -maxdepth 1 ! -name .new -exec rm -rf {} +
-mv "$out"/.new/* "$out/" && rmdir "$out/.new"
+for item in "$out"/.new/* "$out"/.new/.[!.]*; do [ ! -e "$item" ] || mv "$item" "$out/"; done
+rmdir "$out/.new"
 ls -l "$out" | awk '{print $5, $9}'

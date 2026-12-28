@@ -199,7 +199,7 @@ priv fn map_top(i: i64, of: i64) -> str {
 
 /// The turn before the one in view, or after it.
 pub fn App.map_beside(s: App, back: bool) -> i64 {
-    let n = s.stops().len().to_i64()
+    let n = s.stops_count()
     let now = s.talk.small.map.now
     if now < 0 || now >= n { return -1 }
     if back { now - 1 } else if s.talk.small.map.end || now + 1 >= n { -1 } else { now + 1 }
@@ -214,8 +214,7 @@ pub fn App.map_step(mut s: App, back: bool) -> bool {
 }
 
 pub fn App.map_go(mut s: App, at: i64) {
-    let stops = s.stops()
-    if at >= 0 && at.to_u64() < stops.len() { let i = stops[at.to_u64()].item; let to = s.items[i].id.clone(); if i < s.first_item() { s.cut_none() }; s.dom.tell('J', "talk-goto", to) }
+    if s.stop_item(at) is .Some(i) { let to = s.items[i].id.clone(); if i < s.first_item() { s.cut_none() }; s.dom.tell('J', "talk-goto", to) }
 }
 
 priv fn App.v_map_step(s: App, back: bool, live: bool) -> str {
@@ -229,8 +228,7 @@ priv fn App.v_map_step(s: App, back: bool, live: bool) -> str {
 }
 
 pub fn App.v_map(s: App) -> str {
-    let stops = s.stops()
-    let n = stops.len().to_i64()
+    let n = s.stops_count()
     if n < 2 || s.open.is_empty() { return "" }
     let (left, wide) = map_strip(s.talk.wide)
     if wide == 0 { return "" }
@@ -253,12 +251,13 @@ pub fn App.v_map(s: App) -> str {
     let said = "User message"
     let card = ""
     if over >= 0 {
-        let stop: view Stop = stops[over.to_u64()]
-        let ask = map_words(plain_said(first_part(refs_said(stop.ask), 1000)), 120)
-        if !ask.is_empty() { said = ask }
-        let reply = map_words(plain_said(first_part(stop.reply, 2000)), 240)
-        let more = if reply.is_empty() { "" } else { "<span dir=\"auto\" class=\"mt-1 line-clamp-3 max-h-[3.75rem] text-muted-foreground text-sm leading-5\">${esc(reply)}</span>" }
-        card = "<span data-map-card=\"\" class=\"pointer-events-none absolute left-8 w-80 -translate-y-1/2\" style=\"top:${map_top(over, n)}\"><span class=\"dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25\"><span dir=\"auto\" class=\"block max-w-full truncate text-sm font-medium leading-5\">${esc(said)}</span>$more</span></span>"
+        if s.stop_at(over) is .Some(stop) {
+            let ask = map_words(plain_said(first_part(refs_said(stop.ask), 1000)), 120)
+            if !ask.is_empty() { said = ask }
+            let reply = map_words(plain_said(first_part(stop.reply, 2000)), 240)
+            let more = if reply.is_empty() { "" } else { "<span dir=\"auto\" class=\"mt-1 line-clamp-3 max-h-[3.75rem] text-muted-foreground text-sm leading-5\">${esc(reply)}</span>" }
+            card = "<span data-map-card=\"\" class=\"pointer-events-none absolute left-8 w-80 -translate-y-1/2\" style=\"top:${map_top(over, n)}\"><span class=\"dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25\"><span dir=\"auto\" class=\"block max-w-full truncate text-sm font-medium leading-5\">${esc(said)}</span>$more</span></span>"
+        }
     }
     // It comes after the button: one in front of it would make the page build the button anew, which loses the focus.
     let ring = if m.on == "rail" && m.ring { "<span class=\"pointer-events-none absolute inset-y-0 left-0 ring-2 ring-inset ring-ring/70\" style=\"width:${wide}px\"></span>" } else { "" }
@@ -275,7 +274,7 @@ pub fn map_words(t: str, most: u64) -> str {
 
 /// The map under the pointer or the keyboard. `value` is the key, or whether the focus came with the keyboard.
 pub fn App.turns_event(mut s: App, name: str, id: str, value: str) -> bool {
-    let n = s.stops().len().to_i64()
+    let n = s.stops_count()
     match name {
         "talk-over" => { s.talk.over = value.parse_i64() ?? -1 },
         // shell/talk.js says where on the map it was.
@@ -313,9 +312,7 @@ pub fn App.map_seen(mut s: App, value: str) {
     if n.len() < 4 { return }
     // The page counts the turns it shows. Those before them are on the map as well.
     if !s.talk.cut.is_empty() {
-        let first = s.first_item()
-        let before: i64 = 0
-        for t in s.stops() { if t.item < first { before += 1 } }
+        let before = s.stops_before(s.first_item())
         n[0] += before; n[1] += before
         if n.len() > 5 { n[5] += before }
     }

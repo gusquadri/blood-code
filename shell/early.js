@@ -1,5 +1,3 @@
-// Asks for the program before anything else is read. A chat beside another one takes it from the page around it (see main.js), so it does not.
-if (parent === window || !/[?&]one=[^&]/.test(location.search)) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = ''; l.href = './blood-code.wasm' + new URL(document.currentScript.src).search; document.head.append(l) }
 // The drop in index.html stands until Blood has drawn, on the colour the page will have. That is settled here, before anything is on the page:
 // it can be painted while the scripts after it are still on their way.
 {
